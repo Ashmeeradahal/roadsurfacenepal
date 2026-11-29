@@ -60,6 +60,7 @@ section { display: grid; gap: 14px; min-width: 0; }
 .tabulator-edit-list { font: 400 13px "IBM Plex Sans", system-ui, sans-serif; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.08); padding: 4px; }
 .tabulator-edit-list .tabulator-edit-list-item { padding: 5px 10px; border-radius: 5px; color: var(--ink); }
 .tabulator-edit-list .tabulator-edit-list-item:hover, .tabulator-edit-list .tabulator-edit-list-item.active { background: var(--hover); color: var(--ink); }
+.tabulator-edit-list .tabulator-edit-list-item.active::after { content: " \2713"; color: var(--good); }
 #flights .tabulator-tableholder { background: var(--card); }
 #flights .tabulator-row { background: var(--card); border-bottom: 1px solid var(--line); cursor: pointer; }
 #flights .tabulator-row.tabulator-row-even { background: var(--card); }
@@ -156,6 +157,8 @@ const gapsOk = q => Number(q.gaps) <= LIMITS.smallGaps && Number(q.big_gaps || 0
 const tele = q => Number(q.focal_35mm) >= 50;
 const isFlight = q => Number(q.images) >= 10; // smaller sets are stray photos, not flights
 const OAM_BROWSE = id => `https://imagery.hotosm.org/browse?selected_id=${id}`;
+// Status filter on load and after Clear
+const DEFAULT_STATUS = ["Accepted", "Usable"];
 const OAM_ITEM = id => `https://api.imagery.hotosm.org/stac/collections/openaerialmap/items/${id}`;
 const OAM_TILES = id => `https://tiles.imagery.hotosm.org/raster/collections/openaerialmap/items/${id}/tiles/WebMercatorQuad/{z}/{x}/{y}.png?assets=visual`;
 const $ = id => document.getElementById(id);
@@ -261,13 +264,15 @@ fetch("data.json").then(r => r.json()).then(data => {
     placeholder: "No flights match these filters",
     selectableRows: 1,
     initialSort: [{ column: "start", dir: "desc" }],
+    initialHeaderFilter: [{ field: "status", value: DEFAULT_STATUS }],
     columns: [
       { title: "Flight", field: "flight", sorter: "number", width: 76, responsive: 0 },
       { title: "Site", field: "label", minWidth: 210, widthGrow: 3, responsive: 1, headerFilter: "input", headerFilterPlaceholder: "Site or folder",
         headerFilterFunc: (term, label, q) => [label, (q.folders || "").replace(/ \(\d+\)/g, ""), `flights/flight_${String(q.flight).padStart(3, "0")}`].join(" ").toLowerCase().includes(term.toLowerCase()) },
       { title: "Date", field: "start", minWidth: 100, responsive: 3, formatter: cell => `${day(cell.getValue())}, ${cell.getValue().slice(11, 16)}` },
       { title: "Status", field: "status", minWidth: 96, responsive: 0, formatter: cell => pill(cell.getValue()),
-        headerFilter: "list", headerFilterParams: { values: { "": "All", Accepted: "Accepted", Usable: "Usable", Rejected: "Rejected" } }, headerFilterPlaceholder: "All" },
+        headerFilter: "list", headerFilterParams: { values: ["Accepted", "Usable", "Rejected"], multiselect: true }, headerFilterPlaceholder: "All",
+        headerFilterFunc: "in", headerFilterEmptyCheck: v => !v || !v.length },
       numCol("Gimbal", "gimbal", "°", v => v < LIMITS.gimbal),
       numCol("Height", "height", " m", v => v > LIMITS.height),
       { ...numCol("Overlap", "overlap", "%", v => v < LIMITS.overlap), minWidth: 86 },
@@ -290,10 +295,11 @@ fetch("data.json").then(r => r.json()).then(data => {
     if (!table.getSelectedData().length) overview(rows);
   });
   table.on("tableBuilt", () => overview(table.getRows("active")));
-  const showClear = () => { $("overview").hidden = !(table.getHeaderFilters().length || table.getSelectedData().length); };
+  const isDefault = f => f.field === "status" && [...f.value].sort().join() === [...DEFAULT_STATUS].sort().join();
+  const showClear = () => { $("overview").hidden = !(table.getHeaderFilters().some(f => !isDefault(f)) || table.getSelectedData().length); };
   table.on("dataFiltered", showClear);
   table.on("rowSelectionChanged", showClear);
-  $("overview").onclick = () => { table.clearHeaderFilter(); table.deselectRow(); };
+  $("overview").onclick = () => { table.clearHeaderFilter(); table.setHeaderFilterValue("status", DEFAULT_STATUS); table.deselectRow(); };
 });
 
 const statusColor = s => getComputedStyle(document.documentElement).getPropertyValue({ Accepted: "--good", Usable: "--warn" }[s] || "--poor");
