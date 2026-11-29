@@ -243,15 +243,21 @@ fetch("data.json").then(r => r.json()).then(data => {
   data.sites = data.sites.map(site => ({ ...site, qa: site.qa.filter(q => q.public !== false) })).filter(site => site.qa.length);
   const shown = new Set(data.sites.flatMap(site => site.qa.map(q => `${site.site}|${q.flight}`)));
   data.points = data.points.filter(p => shown.has(`${p.s}|${p.f}`));
-  const flights = data.sites.flatMap(site => site.qa.filter(isFlight).map(q => ({
+  const flights = data.sites.flatMap(site => site.qa.filter(isFlight).map(q => {
+    // flights on OpenAerialMap are named by their OAM title, followed by the place
+    const title = (q.oam || []).map(o => o.title).join("; ");
+    const place = site.label.replace(/, part \d+$/, "");
+    return {
     ...q,
     site,
-    label: site.label,
+    title,
+    place,
+    label: title ? `${title} · ${place}` : site.label,
     gimbal: has(q.pitch_deg_median) ? Math.abs(Number(q.pitch_deg_median)) : "",
     height: has(q.height_m_max) ? Math.round(Number(q.height_m_max)) : "",
     overlap: has(q.forward_overlap_median) ? Number(q.forward_overlap_median) : "",
     gapcount: has(q.gaps) ? Number(q.gaps) : "",
-  })));
+  }; }));
   allPoints = data.points;
   const days = flights.map(q => q.start).sort();
   const fmt = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -270,6 +276,9 @@ fetch("data.json").then(r => r.json()).then(data => {
     columns: [
       { title: "Flight", field: "flight", sorter: "number", width: 76, responsive: 0 },
       { title: "Site", field: "label", minWidth: 210, widthGrow: 3, responsive: 1, headerFilter: "input", headerFilterPlaceholder: "Site or folder",
+        formatter: cell => { const q = cell.getData(), el = document.createElement("span");
+          if (q.title) el.append(q.title, " ", text(Object.assign(document.createElement("span"), { className: "place" }), `· ${q.place}`)); else text(el, q.label);
+          return el; },
         headerFilterFunc: (term, label, q) => [label, (q.folders || "").replace(/ \(\d+\)/g, ""), `flights/flight_${String(q.flight).padStart(3, "0")}`].join(" ").toLowerCase().includes(term.toLowerCase()) },
       { title: "Date", field: "start", minWidth: 100, responsive: 3, formatter: cell => `${day(cell.getValue())}, ${cell.getValue().slice(11, 16)}` },
       { title: "Status", field: "status", minWidth: 96, responsive: 0, formatter: cell => pill(cell.getValue()),
@@ -290,7 +299,12 @@ fetch("data.json").then(r => r.json()).then(data => {
   selectFlight = f => { if (!table.getRows("active").some(r => r.getData().flight === String(f))) table.clearHeaderFilter(); select(f); };
   $("show-others").onchange = () => drawOthers(table.getSelectedData()[0]);
   const overview = rows => drawOverview(rows.map(r => r.getData()), select);
-  table.on("rowSelectionChanged", data => data.length ? showFlight(data[0]) : overview(table.getRows("active")));
+  // Switching rows deselects then selects; redraw once the selection settles, not on the empty step between.
+  let settling;
+  table.on("rowSelectionChanged", () => {
+    clearTimeout(settling);
+    settling = setTimeout(() => { const data = table.getSelectedData(); data.length ? showFlight(data[0]) : overview(table.getRows("active")); });
+  });
   table.on("dataFiltered", (filters, rows) => {
     const open = table.getSelectedData()[0];
     if (open && !rows.some(r => r.getData().flight === open.flight)) table.deselectRow();
@@ -423,8 +437,16 @@ function showFlight(q) {
       () => { copy.textContent = "Copy blocked: hover for the URL"; });
     const download = Object.assign(document.createElement("a"), { textContent: "Download GeoTIFF", target: "_blank", rel: "noopener", hidden: true });
     fetch(OAM_ITEM(o.id)).then(r => r.json()).then(item => { download.href = item.assets.visual.href; download.hidden = false; });
+    const footprint = Object.assign(document.createElement("button"), { type: "button", textContent: "Download footprint" });
+    footprint.onclick = () => fetch("data.geojson").then(r => r.json()).then(fc => {
+      const features = fc.features.filter(ft => ft.properties.flight === Number(q.flight));
+      const blob = new Blob([JSON.stringify({ type: "FeatureCollection", features })], { type: "application/geo+json" });
+      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `flight_${String(q.flight).padStart(3, "0")}_footprint.geojson` });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }, () => { footprint.textContent = "Footprint unavailable"; });
     const actions = Object.assign(document.createElement("div"), { className: "actions" });
-    actions.append(copy, download);
+    actions.append(copy, download, footprint);
     const info = Object.assign(document.createElement("div"), { className: "info" });
     info.append(text(link(), `Processed: ${o.title} on OpenAerialMap`), actions);
     box.append(thumb, info);
@@ -439,6 +461,7 @@ function showFlight(q) {
     box.append(text(document.createElement("dt"), label), dd);
     facts.append(box);
   };
+  fact("Site", q.site.label);
   q.folders.split("; ").forEach(entry => {
     const [, name, count] = entry.match(/^(.*) \((\d+)\)$/);
     fact("Drive folder", text(Object.assign(document.createElement("code"), { className: "chip" }), name), ` ${count} photos`);
