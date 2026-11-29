@@ -226,7 +226,6 @@ const numCol = (title, field, unit, isBad) => ({
 });
 
 fetch("data.json").then(r => r.json()).then(data => {
-  // flights marked "public": false in data.json (from maps/flight_ids.csv) stay out of the page
   data.sites = data.sites.map(site => ({ ...site, qa: site.qa.filter(q => q.public !== false) })).filter(site => site.qa.length);
   const shown = new Set(data.sites.flatMap(site => site.qa.map(q => `${site.site}|${q.flight}`)));
   data.points = data.points.filter(p => shown.has(`${p.s}|${p.f}`));
@@ -270,7 +269,6 @@ fetch("data.json").then(r => r.json()).then(data => {
         headerFilterFunc: (want, oam) => (want === "yes") === Boolean(oam && oam.length) },
     ],
   });
-  // A selected row (clicked in the table or on the overview map) shows that flight; no selection shows the overview.
   const select = f => { table.selectRow(f); table.scrollToRow(f, "center", false); };
   const overview = rows => drawOverview(rows.map(r => r.getData()), select);
   table.on("rowSelectionChanged", data => data.length ? showFlight(data[0]) : overview(table.getRows("active")));
@@ -280,7 +278,6 @@ fetch("data.json").then(r => r.json()).then(data => {
     if (!table.getSelectedData().length) overview(rows);
   });
   table.on("tableBuilt", () => overview(table.getRows("active")));
-  // Clear shows whenever a filter or a selection is set, and resets both.
   const showClear = () => { $("overview").hidden = !(table.getHeaderFilters().length || table.getSelectedData().length); };
   table.on("dataFiltered", showClear);
   table.on("rowSelectionChanged", showClear);
