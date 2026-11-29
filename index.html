@@ -47,6 +47,8 @@ section { display: grid; gap: 14px; min-width: 0; }
 .sitehead h2 { font-size: 13px; font-weight: 600; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
 .sitehead button { margin-left: auto; font: inherit; font-size: 12px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; cursor: pointer; }
 .sitehead button:hover { background: var(--hover); }
+.others { display: flex; align-items: center; gap: 6px; font-size: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+.others input { margin: 0; accent-color: var(--ink); }
 /* Tabulator, restyled to the page */
 #flights.tabulator { border: 1px solid var(--line); border-radius: 10px; background: var(--card); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
 #flights .tabulator-header { background: var(--card); border-bottom: 1px solid var(--line); color: var(--muted); }
@@ -133,7 +135,7 @@ section { display: grid; gap: 14px; min-width: 0; }
     </div>
     <div class="right">
       <div class="mapwrap card"><div id="map"></div>
-        <div class="sitehead"><h2 id="title"></h2><button id="overview" type="button" hidden>Clear</button></div>
+        <div class="sitehead"><h2 id="title"></h2><label class="others" id="others" hidden><input type="checkbox" id="show-others"> Show other flights</label><button id="overview" type="button" hidden>Clear</button></div>
         <div class="legend" id="legend" hidden><span><i class="gap"></i>Gap</span><span><i class="aside"></i>Set aside</span></div></div>
     </div>
   </main>
@@ -164,6 +166,7 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
 }).addTo(map);
 // Published orthophotos sit above the greyed base map and below the flight points.
 map.createPane("oam").style.zIndex = 250;
+map.createPane("others").style.zIndex = 390;
 let layer = L.layerGroup().addTo(map);
 let allPoints = [];
 // The map is as tall as the table column, which grows when a flight's detail opens: refit after each resize.
@@ -255,7 +258,8 @@ fetch("data.json").then(r => r.json()).then(data => {
     initialSort: [{ column: "start", dir: "desc" }],
     columns: [
       { title: "Flight", field: "flight", sorter: "number", width: 76, responsive: 0 },
-      { title: "Site", field: "label", minWidth: 210, widthGrow: 3, responsive: 1, headerFilter: "input", headerFilterPlaceholder: "Filter sites" },
+      { title: "Site", field: "label", minWidth: 210, widthGrow: 3, responsive: 1, headerFilter: "input", headerFilterPlaceholder: "Site or folder",
+        headerFilterFunc: (term, label, q) => [label, q.folders, `flights/flight_${String(q.flight).padStart(3, "0")}`].join(" ").toLowerCase().includes(term.toLowerCase()) },
       { title: "Date", field: "start", minWidth: 100, responsive: 3, formatter: cell => `${day(cell.getValue())}, ${cell.getValue().slice(11, 16)}` },
       { title: "Status", field: "status", minWidth: 96, responsive: 0, formatter: cell => pill(cell.getValue()),
         headerFilter: "list", headerFilterParams: { values: { "": "All", Accepted: "Accepted", Usable: "Usable", Rejected: "Rejected" } }, headerFilterPlaceholder: "All" },
@@ -270,6 +274,9 @@ fetch("data.json").then(r => r.json()).then(data => {
     ],
   });
   const select = f => { table.selectRow(f); table.scrollToRow(f, "center", false); };
+  everyFlight = flights;
+  selectFlight = select;
+  $("show-others").onchange = () => drawOthers(table.getSelectedData()[0]);
   const overview = rows => drawOverview(rows.map(r => r.getData()), select);
   table.on("rowSelectionChanged", data => data.length ? showFlight(data[0]) : overview(table.getRows("active")));
   table.on("dataFiltered", (filters, rows) => {
@@ -294,21 +301,38 @@ function drawOverview(qs, select) {
   $("detail").hidden = true;
   $("legend").hidden = true;
   text($("title"), `All flights, ${qs.length} shown`);
+  drawOthers(null);
   const bounds = [];
-  qs.forEach(q => {
-    const f = Number(q.flight);
-    const shots = allPoints.filter(p => p.s === q.site.site && p.f === f);
-    const mapping = shots.filter(p => p.k === "m");
-    const track = (mapping.length > 1 ? mapping : shots).map(p => [p.la, p.lo]);
-    if (!track.length) return;
-    bounds.push(...track);
-    const color = statusColor(q.status);
-    const tip = `Flight ${f}, ${q.label}: ${q.status}`;
-    L.polyline(track, { color, weight: 4, opacity: 0.8 }).bindTooltip(tip).on("click", () => select(f)).addTo(layer);
-    L.marker(track[0], { icon: L.divIcon({ html: `<span class="num ${q.status}">${f}</span>`, iconSize: [30, 20], iconAnchor: [15, 26] }), riseOnHover: true })
-      .bindTooltip(tip).on("click", () => select(f)).addTo(layer);
-  });
+  qs.forEach(q => bounds.push(...drawTrack(q, layer, select)));
   if (bounds.length) fit(bounds);
+}
+
+// One flight as a status-coloured track with its number; returns the track points.
+function drawTrack(q, target, select, pane = "overlayPane") {
+  const f = Number(q.flight);
+  const shots = allPoints.filter(p => p.s === q.site.site && p.f === f);
+  const mapping = shots.filter(p => p.k === "m");
+  const track = (mapping.length > 1 ? mapping : shots).map(p => [p.la, p.lo]);
+  if (!track.length) return track;
+  const color = statusColor(q.status);
+  const tip = `Flight ${f}, ${q.label}: ${q.status}`;
+  L.polyline(track, { color, weight: 4, opacity: 0.8, pane }).bindTooltip(tip).on("click", () => select(f)).addTo(target);
+  L.marker(track[0], { icon: L.divIcon({ html: `<span class="num ${q.status}">${f}</span>`, iconSize: [30, 20], iconAnchor: [15, 26] }), riseOnHover: true })
+    .bindTooltip(tip).on("click", () => select(f)).addTo(target);
+  return track;
+}
+
+let everyFlight = [];
+let selectFlight = null;
+let others = L.layerGroup().addTo(map);
+
+// With a flight selected and "Show other flights" ticked, draw the flights of every other site.
+function drawOthers(q) {
+  map.removeLayer(others);
+  others = L.layerGroup().addTo(map);
+  $("others").hidden = !q;
+  if (!q || !$("show-others").checked) return;
+  everyFlight.filter(o => o.site !== q.site).forEach(o => drawTrack(o, others, selectFlight, "others"));
 }
 
 let drawn = null;
@@ -355,6 +379,7 @@ function showFlight(q) {
   const f = Number(q.flight);
   if (drawn !== q.site) drawSite(q.site);
   text($("title"), `${q.label}, flight ${f}`);
+  drawOthers(q);
   $("legend").hidden = false;
   drawSite.groups.forEach((g, key) => g.eachLayer(l => l.setStyle?.({ opacity: key === f ? 1 : 0.15, fillOpacity: key === f ? 0.9 : 0.1 })));
   const detail = $("detail");
