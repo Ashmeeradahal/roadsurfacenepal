@@ -3,26 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Road Surface Nepal Flights</title>
+  <title>Road Surface Damage Drone Flights, Nepal</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315803d'/%3E%3Cpath d='M11 29 15 3h2l4 26' fill='none' stroke='white' stroke-width='2.5'/%3E%3Cpath d='M16 8v3m0 5v3m0 5v3' stroke='white' stroke-width='1.6'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.7.1/dist/css/tabulator.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
   <style>
 :root {
-  --bg: #f7f7f5; --card: #ffffff; --ink: #18181b; --muted: #71717a; --line: #e7e5e4; --hover: #f4f4f2;
+  --bg: #ffffff; --card: #ffffff; --ink: #18181b; --muted: #71717a; --line: #e7e5e4; --hover: #f4f4f2;
   --good: #15803d; --good-bg: #ecfdf3; --warn: #b45309; --warn-bg: #fff7ed; --poor: #dc2626; --poor-bg: #fef2f2; --aside: #9ca3af;
   font: 14px/1.5 "IBM Plex Sans", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); }
-.page { max-width: 1680px; margin: 0 auto; padding: 24px; }
+.page { max-width: 1680px; margin: 0 auto; padding: 24px; height: 100vh; display: flex; flex-direction: column; }
 h1 { font-size: 22px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+.period { font-size: 14px; font-weight: 400; color: var(--muted); margin-left: 8px; letter-spacing: 0; }
+.nowrap { white-space: nowrap; }
+.place { font-size: .85em; font-weight: 500; color: var(--muted); }
+footer { padding-top: 10px; font-size: 12px; color: var(--muted); text-align: center; }
 h2 { font-size: 18px; font-weight: 600; margin: 0; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
-main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
-.left { display: grid; gap: 14px; min-width: 0; }
-.right { display: grid; gap: 10px; position: sticky; top: 16px; min-width: 0; }
+main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: stretch; flex: 1; min-height: 0; }
+.left { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; }
+#flights { flex: 1 1 0; min-height: 0; }
+.right { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 section { display: grid; gap: 14px; min-width: 0; }
 
 #summary { margin: 14px 0 22px; display: grid; gap: 12px; }
@@ -30,23 +36,28 @@ section { display: grid; gap: 14px; min-width: 0; }
 .stat { padding: 12px 16px; min-width: 170px; }
 .stat b { display: block; font-size: 24px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .stat span { color: var(--muted); font-size: 12.5px; }
-.stat.Good b { color: var(--good); } .stat.Poor b { color: var(--warn); } .stat.Rejected b { color: var(--poor); }
-.days { display: flex; flex-wrap: wrap; gap: 6px; }
-.days span { font-size: 12px; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
-.days b { color: var(--ink); font-weight: 600; }
+.stat.Accepted b { color: var(--good); } .stat.Usable b { color: var(--warn); } .stat.Rejected b { color: var(--poor); }
 
 .pill { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
-.pill.Good { color: var(--good); background: var(--good-bg); } .pill.Poor { color: var(--warn); background: var(--warn-bg); } .pill.Rejected { color: var(--poor); background: var(--poor-bg); }
+.pill.Accepted, .num.Accepted { color: var(--good); background: var(--good-bg); } .pill.Usable, .num.Usable { color: var(--warn); background: var(--warn-bg); } .pill.Rejected, .num.Rejected { color: var(--poor); background: var(--poor-bg); }
 .bad { color: var(--poor); font-weight: 600; }
 
-.sitehead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.sitehead { position: absolute; top: 10px; left: 54px; right: 10px; z-index: 500; display: flex; align-items: flex-start; gap: 8px; pointer-events: none; }
+.sitehead > * { pointer-events: auto; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.sitehead h2 { font-size: 13px; font-weight: 600; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
+.sitehead button { margin-left: auto; font: inherit; font-size: 12px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; cursor: pointer; }
+.sitehead button:hover { background: var(--hover); }
 /* Tabulator, restyled to the page */
 #flights.tabulator { border: 1px solid var(--line); border-radius: 10px; background: var(--card); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
 #flights .tabulator-header { background: var(--card); border-bottom: 1px solid var(--line); color: var(--muted); }
 #flights .tabulator-header .tabulator-col { background: var(--card); border-right: 0; }
-#flights .tabulator-col-title { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+#flights .tabulator-col-title { font-size: 12px; font-weight: 600; }
 #flights .tabulator-col .tabulator-col-content { padding: 6px 8px; }
-#flights .tabulator-header-filter input, #flights .tabulator-header-filter select { font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); }
+#flights .tabulator-header-filter input { width: 100%; height: 28px; font: inherit; font-size: 12px; font-weight: 400; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); }
+#flights .tabulator-header-filter input:focus { outline: none; border-color: var(--ink); }
+.tabulator-edit-list { font: 400 13px "IBM Plex Sans", system-ui, sans-serif; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.08); padding: 4px; }
+.tabulator-edit-list .tabulator-edit-list-item { padding: 5px 10px; border-radius: 5px; color: var(--ink); }
+.tabulator-edit-list .tabulator-edit-list-item:hover, .tabulator-edit-list .tabulator-edit-list-item.active { background: var(--hover); color: var(--ink); }
 #flights .tabulator-tableholder { background: var(--card); }
 #flights .tabulator-row { background: var(--card); border-bottom: 1px solid var(--line); cursor: pointer; }
 #flights .tabulator-row.tabulator-row-even { background: var(--card); }
@@ -56,27 +67,26 @@ section { display: grid; gap: 14px; min-width: 0; }
 #flights .tabulator-footer { background: var(--card); border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; color: var(--muted); }
 #flights .tabulator-page { border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
 #flights .tabulator-page.active { background: var(--ink); color: var(--card); }
-.num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 600; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.08); }
+.num { display: block; text-align: center; font-size: 11px; font-weight: 600; line-height: 16px; padding: 1px 6px; border-radius: 999px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); font-variant-numeric: tabular-nums; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
 
-.mapwrap { position: relative; overflow: hidden; }
-#map { height: calc(100vh - 80px); min-height: 420px; }
+.mapwrap { position: relative; overflow: hidden; flex: 1; display: flex; }
+#map { flex: 1; }
 #map .leaflet-tile-pane { filter: grayscale(0.85) brightness(1.06) contrast(0.85); }
 .legend { position: absolute; left: 12px; bottom: 12px; z-index: 500; display: flex; gap: 12px; font-size: 12px; color: var(--muted);
   background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; }
 .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
 .legend .gap { background: var(--poor); } .legend .aside { background: var(--aside); }
 
-#detail { padding: 16px 18px; display: grid; gap: 10px; }
+[hidden] { display: none !important; }
+.tabulator-cell[tabulator-field="label"] { white-space: normal; text-wrap: pretty; }
+#detail { padding: 16px 18px; display: grid; gap: 10px; max-height: 55%; overflow-y: auto; }
 #detail .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 #detail .meta { color: var(--muted); font-size: 12px; }
 #detail .reason { margin: 0; font-size: 15px; }
-.oambadge { margin-left: 6px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--good); background: var(--good-bg); border-radius: 4px; padding: 1px 5px; vertical-align: 2px; text-decoration: none; }
 .oam { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
 .oam img { width: 120px; max-width: 100%; height: 120px; object-fit: contain; border-radius: 4px; background: var(--hover); }
 .oam a { color: var(--ink); }
 .telenote { margin: 0; font-size: 13px; color: var(--warn); background: var(--warn-bg); border: 1px solid #fed7aa; border-radius: 8px; padding: 7px 12px; }
-#summary .telenote { justify-self: start; }
-.tele { margin-left: 6px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--warn); background: var(--warn-bg); border-radius: 4px; padding: 1px 5px; vertical-align: 2px; }
 .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .checks li { display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 12px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .checks li.head { display: block; border: 0; padding: 0; color: var(--muted); font-size: 13px; }
@@ -87,21 +97,23 @@ section { display: grid; gap: 14px; min-width: 0; }
 .checks .fail .val { color: var(--poor); font-weight: 600; }
 .facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 18px; padding-top: 12px; border-top: 1px solid var(--line); }
 .facts .wide { grid-column: span 2; }
-.facts dt { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.facts dt { font-size: 12px; font-weight: 600; color: var(--muted); }
 .facts dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
 .chip { font: 12px ui-monospace, "IBM Plex Mono", monospace; background: var(--hover); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; overflow-wrap: anywhere; }
 .leaflet-div-icon { background: none; border: 0; }
 @media (max-width: 760px) {
-  .page { padding: 16px; }
+  .page { padding: 16px; height: auto; display: block; }
   h1 { font-size: 19px; text-wrap: balance; }
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .stat { min-width: 0; padding: 10px 12px; }
   .stat b { font-size: 20px; }
   .stat span { font-size: 12px; display: block; line-height: 1.3; }
-  main { grid-template-columns: 1fr; }
-  .right { position: static; order: -1; }
+  main { grid-template-columns: 1fr; height: auto; }
+  .left { display: grid; }
+  #flights { height: 70vh !important; }
+  .right { order: -1; }
   #map { height: 340px; min-height: 0; }
-  #detail { padding: 14px; }
+  #detail { padding: 14px; max-height: none; }
   #flights .tabulator-cell { padding: 7px 8px; }
   .checks li { grid-template-columns: 48px 1fr; gap: 2px 8px; padding: 7px 10px; }
   .checks .val { grid-column: 2; }
@@ -111,7 +123,7 @@ section { display: grid; gap: 14px; min-width: 0; }
 <body>
 <div class="page">
   <header>
-    <h1 id="heading">Road surface Nepal flights</h1>
+    <h1>Road Surface Damage <span class="nowrap">Drone Flights</span><span class="place">, Nepal</span> <span id="period" class="period"></span></h1>
     <div id="summary"></div>
   </header>
   <main>
@@ -120,11 +132,12 @@ section { display: grid; gap: 14px; min-width: 0; }
       <div id="detail" class="card" hidden></div>
     </div>
     <div class="right">
-      <div class="sitehead"><h2 id="title"></h2></div>
       <div class="mapwrap card"><div id="map"></div>
-        <div class="legend"><span><i class="gap"></i>gap</span><span><i class="aside"></i>set aside</span></div></div>
+        <div class="sitehead"><h2 id="title"></h2><button id="overview" type="button" hidden>Clear</button></div>
+        <div class="legend" id="legend" hidden><span><i class="gap"></i>Gap</span><span><i class="aside"></i>Set aside</span></div></div>
     </div>
   </main>
+  <footer>© 2026 Ashmeera Dahal</footer>
 </div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/tabulator-tables@6.7.1/dist/js/tabulator.min.js"></script>
@@ -143,7 +156,7 @@ const text = (el, value) => { el.textContent = value; return el; };
 const pill = v => `<span class="pill ${v}">${v}</span>`;
 const day = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
-const map = L.map("map", { preferCanvas: true });
+const map = L.map("map", { preferCanvas: true, zoomSnap: 0.25 });
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 22,
   maxNativeZoom: 19,
@@ -153,6 +166,10 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
 map.createPane("oam").style.zIndex = 250;
 let layer = L.layerGroup().addTo(map);
 let allPoints = [];
+// The map is as tall as the table column, which grows when a flight's detail opens: refit after each resize.
+let fitted = null;
+const fit = latlngs => { fitted = L.latLngBounds(latlngs); map.fitBounds(fitted, { padding: [30, 30] }); };
+new ResizeObserver(() => { map.invalidateSize(); if (fitted) map.fitBounds(fitted, { padding: [30, 30] }); }).observe($("map"));
 
 // One line per rule: state is "pass", "fail" or "wait" (not known yet).
 function checklist(q, list) {
@@ -192,18 +209,14 @@ function checklist(q, list) {
 
 function summarise(flights) {
   const count = (list, v) => list.filter(q => q.status === v).length;
-  const byDay = new Map();
-  flights.forEach(q => byDay.set(q.start.slice(0, 10), [...(byDay.get(q.start.slice(0, 10)) || []), q]));
   const stat = (v, label, note) => `<div class="stat card ${v}"><b>${count(flights, v)}</b><span>${label} · ${note}</span></div>`;
   $("summary").innerHTML =
-    `<div class="stats">${stat("Good", "accepted", `of ${flights.length} flights`)}${stat("Poor", "poor", "fly again with corrections")}${stat("Rejected", "rejected", "fly again")}</div>` +
-    `<p class="telenote">${flights.filter(tele).length} of ${flights.length} flights used the 70 mm telephoto camera. Their orthophotos come out distorted, so they are rejected.</p>` +
-    `<div class="days">${[...byDay].map(([d, qs]) => `<span><b>${day(d)}</b> ${count(qs, "Good")} of ${qs.length} good</span>`).join("")}</div>`;
+    `<div class="stats">${stat("Accepted", "Accepted", `of ${flights.length} flights`)}${stat("Usable", "Usable", "processed, issues flagged")}${stat("Rejected", "Rejected", "fly again")}</div>`;
 }
 
 // A number cell, red when outside the rule limit.
 const numCol = (title, field, unit, isBad) => ({
-  title, field, hozAlign: "right", headerHozAlign: "right", sorter: "number", width: 88,
+  title, field, hozAlign: "right", headerHozAlign: "right", sorter: "number", minWidth: 86, responsive: 4,
   formatter: cell => {
     const v = cell.getValue();
     if (!has(v)) return "–";
@@ -213,6 +226,10 @@ const numCol = (title, field, unit, isBad) => ({
 });
 
 fetch("data.json").then(r => r.json()).then(data => {
+  // flights marked "public": false in data.json (from maps/flight_ids.csv) stay out of the page
+  data.sites = data.sites.map(site => ({ ...site, qa: site.qa.filter(q => q.public !== false) })).filter(site => site.qa.length);
+  const shown = new Set(data.sites.flatMap(site => site.qa.map(q => `${site.site}|${q.flight}`)));
+  data.points = data.points.filter(p => shown.has(`${p.s}|${p.f}`));
   const flights = data.sites.flatMap(site => site.qa.filter(isFlight).map(q => ({
     ...q,
     site,
@@ -225,41 +242,77 @@ fetch("data.json").then(r => r.json()).then(data => {
   allPoints = data.points;
   const days = flights.map(q => q.start).sort();
   const fmt = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  text($("heading"), `Road surface Nepal flights, ${fmt(days[0])} to ${fmt(days[days.length - 1])}`);
+  text($("period"), `${fmt(days[0])} to ${fmt(days[days.length - 1])}`);
   summarise(flights);
 
   const table = new Tabulator("#flights", {
     data: flights,
     index: "flight",
     layout: "fitColumns",
-    pagination: true,
-    paginationSize: 15,
+    height: "100%",
+    responsiveLayout: "hide",
+    placeholder: "No flights match these filters",
     selectableRows: 1,
-    initialSort: [{ column: "start", dir: "asc" }],
+    initialSort: [{ column: "start", dir: "desc" }],
     columns: [
-      { title: "Flight", field: "flight", sorter: "number", width: 86,
-        formatter: cell => `${cell.getValue()}${tele(cell.getRow().getData()) ? '<span class="tele" title="70 mm telephoto camera">tele</span>' : ""}` },
-      { title: "Site", field: "label", minWidth: 130, headerFilter: "input", headerFilterPlaceholder: "Filter sites" },
-      { title: "Date", field: "start", width: 108, formatter: cell => `${day(cell.getValue())}, ${cell.getValue().slice(11, 16)}` },
-      { title: "Status", field: "status", width: 104, formatter: cell => pill(cell.getValue()),
-        headerFilter: "list", headerFilterParams: { values: ["Good", "Poor", "Rejected"], clearable: true }, headerFilterPlaceholder: "All" },
+      { title: "Flight", field: "flight", sorter: "number", width: 76, responsive: 0 },
+      { title: "Site", field: "label", minWidth: 210, widthGrow: 3, responsive: 1, headerFilter: "input", headerFilterPlaceholder: "Filter sites" },
+      { title: "Date", field: "start", minWidth: 100, responsive: 3, formatter: cell => `${day(cell.getValue())}, ${cell.getValue().slice(11, 16)}` },
+      { title: "Status", field: "status", minWidth: 96, responsive: 0, formatter: cell => pill(cell.getValue()),
+        headerFilter: "list", headerFilterParams: { values: { "": "All", Accepted: "Accepted", Usable: "Usable", Rejected: "Rejected" } }, headerFilterPlaceholder: "All" },
       numCol("Gimbal", "gimbal", "°", v => v < LIMITS.gimbal),
       numCol("Height", "height", " m", v => v > LIMITS.height),
-      { ...numCol("Overlap", "overlap", "%", v => v < LIMITS.overlap), width: 100 },
+      { ...numCol("Overlap", "overlap", "%", v => v < LIMITS.overlap), minWidth: 86 },
       numCol("Gaps", "gapcount", "", (v, q) => !gapsOk(q)),
-      { title: "OAM", field: "oam", width: 76, headerSort: false,
-        formatter: cell => (cell.getValue() || []).map(o => `<a class="oambadge" href="${OAM_BROWSE(o.id)}" target="_blank" rel="noopener">OAM</a>`).join(""),
-        headerFilter: "list", headerFilterParams: { values: { yes: "On OAM", no: "Not on OAM" }, clearable: true }, headerFilterPlaceholder: "All",
+      { title: "Processed", field: "oam", minWidth: 108, responsive: 2, headerSort: false,
+        formatter: cell => (cell.getValue() || []).length ? '<span class="pill Accepted">Yes</span>' : "No",
+        headerFilter: "list", headerFilterParams: { values: { "": "All", yes: "Yes", no: "No" } }, headerFilterPlaceholder: "All",
         headerFilterFunc: (want, oam) => (want === "yes") === Boolean(oam && oam.length) },
     ],
   });
-  table.on("rowClick", (e, row) => { if (!e.target.closest("a")) showFlight(row.getData()); });
-  table.on("tableBuilt", () => {
-    const first = flights[0];
-    table.selectRow(first.flight);
-    showFlight(first);
+  // A selected row (clicked in the table or on the overview map) shows that flight; no selection shows the overview.
+  const select = f => { table.selectRow(f); table.scrollToRow(f, "center", false); };
+  const overview = rows => drawOverview(rows.map(r => r.getData()), select);
+  table.on("rowSelectionChanged", data => data.length ? showFlight(data[0]) : overview(table.getRows("active")));
+  table.on("dataFiltered", (filters, rows) => {
+    const open = table.getSelectedData()[0];
+    if (open && !rows.some(r => r.getData().flight === open.flight)) table.deselectRow();
+    if (!table.getSelectedData().length) overview(rows);
   });
+  table.on("tableBuilt", () => overview(table.getRows("active")));
+  // Clear shows whenever a filter or a selection is set, and resets both.
+  const showClear = () => { $("overview").hidden = !(table.getHeaderFilters().length || table.getSelectedData().length); };
+  table.on("dataFiltered", showClear);
+  table.on("rowSelectionChanged", showClear);
+  $("overview").onclick = () => { table.clearHeaderFilter(); table.deselectRow(); };
 });
+
+const statusColor = s => getComputedStyle(document.documentElement).getPropertyValue({ Accepted: "--good", Usable: "--warn" }[s] || "--poor");
+
+// Every flight in the table's current filter as one track, coloured by status; no orthophotos.
+function drawOverview(qs, select) {
+  drawn = null;
+  map.removeLayer(layer);
+  layer = L.layerGroup().addTo(map);
+  $("detail").hidden = true;
+  $("legend").hidden = true;
+  text($("title"), `All flights, ${qs.length} shown`);
+  const bounds = [];
+  qs.forEach(q => {
+    const f = Number(q.flight);
+    const shots = allPoints.filter(p => p.s === q.site.site && p.f === f);
+    const mapping = shots.filter(p => p.k === "m");
+    const track = (mapping.length > 1 ? mapping : shots).map(p => [p.la, p.lo]);
+    if (!track.length) return;
+    bounds.push(...track);
+    const color = statusColor(q.status);
+    const tip = `Flight ${f}, ${q.label}: ${q.status}`;
+    L.polyline(track, { color, weight: 4, opacity: 0.8 }).bindTooltip(tip).on("click", () => select(f)).addTo(layer);
+    L.marker(track[0], { icon: L.divIcon({ html: `<span class="num ${q.status}">${f}</span>`, iconSize: [30, 20], iconAnchor: [15, 26] }), riseOnHover: true })
+      .bindTooltip(tip).on("click", () => select(f)).addTo(layer);
+  });
+  if (bounds.length) fit(bounds);
+}
 
 let drawn = null;
 const flightColor = new Map();
@@ -292,23 +345,24 @@ function drawSite(site) {
       L.polyline([x.a, x.b], { color: "#dc2626", weight: 5 }).bindTooltip(has(x.ties) ? `gap: ${x.ties} tie points` : `gap: ${x.ov}% overlap`).addTo(g));
     if (shots.length) {
       L.marker([shots[0].la, shots[0].lo], {
-        icon: L.divIcon({ html: `<span class="num" style="background:${color}">${f}</span>`, iconSize: [24, 24], iconAnchor: [12, 28] }),
+        icon: L.divIcon({ html: `<span class="num ${q.status}">${f}</span>`, iconSize: [30, 20], iconAnchor: [15, 26] }),
+        riseOnHover: true,
       }).addTo(g);
     }
     drawSite.groups.set(f, g);
   });
-  if (sitePoints.length) map.fitBounds(L.latLngBounds(sitePoints.map(p => [p.la, p.lo])), { padding: [30, 30] });
+  if (sitePoints.length) fit(sitePoints.map(p => [p.la, p.lo]));
 }
 
 function showFlight(q) {
   const f = Number(q.flight);
   if (drawn !== q.site) drawSite(q.site);
   text($("title"), `${q.label}, flight ${f}`);
+  $("legend").hidden = false;
   drawSite.groups.forEach((g, key) => g.eachLayer(l => l.setStyle?.({ opacity: key === f ? 1 : 0.15, fillOpacity: key === f ? 0.9 : 0.1 })));
-  const color = flightColor.get(f);
   const detail = $("detail");
   detail.hidden = false;
-  detail.innerHTML = `<div class="head"><span class="num" style="background:${color}">${f}</span><b>Flight ${f}</b>${pill(q.status)}<span class="meta"></span></div>` +
+  detail.innerHTML = `<div class="head"><b>Flight ${f}</b>${pill(q.status)}<span class="meta"></span></div>` +
     `<p class="reason"></p>${tele(q) ? `<p class="telenote">Rejected: taken with the 70 mm telephoto camera, which gives a distorted orthophoto. Fly again with the main 28 mm camera (select it in DJI Fly before starting the waypoint flight).</p>` : ""}` +
     `<div class="oams"></div><ul class="checks"></ul><dl class="facts"></dl>`;
   text(detail.querySelector(".meta"), `${q.start.slice(0, 10)}, ${q.start.slice(11, 16)} to ${q.end.slice(11, 16)}`);
@@ -324,7 +378,7 @@ function showFlight(q) {
   const facts = detail.querySelector(".facts");
   const fact = (label, ...values) => {
     const box = document.createElement("div");
-    if (label === "Folder") box.className = "wide";
+    if (label.endsWith("folder")) box.className = "wide";
     const dd = document.createElement("dd");
     dd.append(...values);
     box.append(text(document.createElement("dt"), label), dd);
@@ -332,10 +386,12 @@ function showFlight(q) {
   };
   q.folders.split("; ").forEach(entry => {
     const [, name, count] = entry.match(/^(.*) \((\d+)\)$/);
-    fact("Folder", text(Object.assign(document.createElement("code"), { className: "chip" }), name), ` ${count} photos`);
+    fact("Drive folder", text(Object.assign(document.createElement("code"), { className: "chip" }), name), ` ${count} photos`);
   });
+  fact("Local folder", text(Object.assign(document.createElement("code"), { className: "chip" }), `flights/flight_${String(f).padStart(3, "0")}`));
   fact("Drone", q.drone);
-  fact("Camera", `${q.focal_35mm} mm${tele(q) ? " telephoto" : ""}`);
+  fact("Camera", text(Object.assign(document.createElement("span"), { className: `pill ${tele(q) ? "Rejected" : "Accepted"}` }),
+    `${tele(q) ? "Tele" : "Main"}, ${q.focal_35mm} mm`));
   fact("Photos used", `${q.mapping} of ${q.images}`);
   if (q.gsd_cm_median) fact("Ground resolution", `${q.gsd_cm_median} cm/px`);
   checklist(q, detail.querySelector(".checks"));
