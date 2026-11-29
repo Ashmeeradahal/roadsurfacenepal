@@ -47,7 +47,7 @@ section { display: grid; gap: 14px; min-width: 0; }
 .sitehead h2 { font-size: 13px; font-weight: 600; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
 .sitehead button { margin-left: auto; font: inherit; font-size: 12px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; cursor: pointer; }
 .sitehead button:hover { background: var(--hover); }
-.others { display: flex; align-items: center; gap: 6px; font-size: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+.others { flex: none; white-space: nowrap; display: flex; align-items: center; gap: 6px; font-size: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
 .others input { margin: 0; accent-color: var(--ink); }
 /* Tabulator, restyled to the page */
 #flights.tabulator { border: 1px solid var(--line); border-radius: 10px; background: var(--card); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -125,7 +125,7 @@ section { display: grid; gap: 14px; min-width: 0; }
 <body>
 <div class="page">
   <header>
-    <h1>Road Surface Damage <span class="nowrap">Drone Flights</span><span class="place">, Nepal</span> <span id="period" class="period"></span></h1>
+    <h1>Road Surface Damage <span class="nowrap">Drone Flights</span><span class="place">,&nbsp;Nepal</span> <span id="period" class="period"></span></h1>
     <div id="summary"></div>
   </header>
   <main>
@@ -259,7 +259,7 @@ fetch("data.json").then(r => r.json()).then(data => {
     columns: [
       { title: "Flight", field: "flight", sorter: "number", width: 76, responsive: 0 },
       { title: "Site", field: "label", minWidth: 210, widthGrow: 3, responsive: 1, headerFilter: "input", headerFilterPlaceholder: "Site or folder",
-        headerFilterFunc: (term, label, q) => [label, q.folders, `flights/flight_${String(q.flight).padStart(3, "0")}`].join(" ").toLowerCase().includes(term.toLowerCase()) },
+        headerFilterFunc: (term, label, q) => [label, (q.folders || "").replace(/ \(\d+\)/g, ""), `flights/flight_${String(q.flight).padStart(3, "0")}`].join(" ").toLowerCase().includes(term.toLowerCase()) },
       { title: "Date", field: "start", minWidth: 100, responsive: 3, formatter: cell => `${day(cell.getValue())}, ${cell.getValue().slice(11, 16)}` },
       { title: "Status", field: "status", minWidth: 96, responsive: 0, formatter: cell => pill(cell.getValue()),
         headerFilter: "list", headerFilterParams: { values: { "": "All", Accepted: "Accepted", Usable: "Usable", Rejected: "Rejected" } }, headerFilterPlaceholder: "All" },
@@ -275,7 +275,7 @@ fetch("data.json").then(r => r.json()).then(data => {
   });
   const select = f => { table.selectRow(f); table.scrollToRow(f, "center", false); };
   everyFlight = flights;
-  selectFlight = select;
+  selectFlight = f => { if (!table.getRows("active").some(r => r.getData().flight === String(f))) table.clearHeaderFilter(); select(f); };
   $("show-others").onchange = () => drawOthers(table.getSelectedData()[0]);
   const overview = rows => drawOverview(rows.map(r => r.getData()), select);
   table.on("rowSelectionChanged", data => data.length ? showFlight(data[0]) : overview(table.getRows("active")));
@@ -368,7 +368,7 @@ function drawSite(site) {
       L.marker([shots[0].la, shots[0].lo], {
         icon: L.divIcon({ html: `<span class="num ${q.status}">${f}</span>`, iconSize: [30, 20], iconAnchor: [15, 26] }),
         riseOnHover: true,
-      }).addTo(g);
+      }).on("click", () => selectFlight(f)).addTo(g);
     }
     drawSite.groups.set(f, g);
   });
