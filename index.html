@@ -88,6 +88,10 @@ section { display: grid; gap: 14px; min-width: 0; }
 .oam { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
 .oam img { width: 120px; max-width: 100%; height: 120px; object-fit: contain; border-radius: 4px; background: var(--hover); }
 .oam a { color: var(--ink); }
+.oam .info { display: grid; gap: 8px; }
+.oam .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.oam .actions > * { font: inherit; font-size: 12px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; cursor: pointer; text-decoration: none; }
+.oam .actions > *:hover { background: var(--hover); }
 .telenote { margin: 0; font-size: 13px; color: var(--warn); background: var(--warn-bg); border: 1px solid #fed7aa; border-radius: 8px; padding: 7px 12px; }
 .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .checks li { display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 12px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; }
@@ -152,6 +156,7 @@ const gapsOk = q => Number(q.gaps) <= LIMITS.smallGaps && Number(q.big_gaps || 0
 const tele = q => Number(q.focal_35mm) >= 50;
 const isFlight = q => Number(q.images) >= 10; // smaller sets are stray photos, not flights
 const OAM_BROWSE = id => `https://imagery.hotosm.org/browse?selected_id=${id}`;
+const OAM_ITEM = id => `https://api.imagery.hotosm.org/stac/collections/openaerialmap/items/${id}`;
 const OAM_TILES = id => `https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/${id}/tiles/WebMercatorQuad/{z}/{x}/{y}.png?assets=visual`;
 const $ = id => document.getElementById(id);
 const text = (el, value) => { el.textContent = value; return el; };
@@ -390,11 +395,21 @@ function showFlight(q) {
   text(detail.querySelector(".meta"), `${q.start.slice(0, 10)}, ${q.start.slice(11, 16)} to ${q.end.slice(11, 16)}`);
   text(detail.querySelector(".reason"), q.reason);
   (q.oam || []).forEach(o => {
-    const box = Object.assign(document.createElement("p"), { className: "oam" });
+    const box = Object.assign(document.createElement("div"), { className: "oam" });
     const link = () => Object.assign(document.createElement("a"), { href: OAM_BROWSE(o.id), target: "_blank", rel: "noopener" });
     const thumb = link();
     thumb.append(Object.assign(document.createElement("img"), { src: o.thumb, alt: `Orthophoto ${o.title}`, loading: "lazy" }));
-    box.append(thumb, text(link(), `Processed: ${o.title} on OpenAerialMap`));
+    const copy = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy TMS", title: OAM_TILES(o.id) });
+    copy.onclick = () => navigator.clipboard.writeText(OAM_TILES(o.id)).then(
+      () => { copy.textContent = "Copied"; setTimeout(() => { copy.textContent = "Copy TMS"; }, 1500); },
+      () => { copy.textContent = "Copy blocked: hover for the URL"; });
+    const download = Object.assign(document.createElement("a"), { textContent: "Download GeoTIFF", target: "_blank", rel: "noopener", hidden: true });
+    fetch(OAM_ITEM(o.id)).then(r => r.json()).then(item => { download.href = item.assets.visual.href; download.hidden = false; });
+    const actions = Object.assign(document.createElement("div"), { className: "actions" });
+    actions.append(copy, download);
+    const info = Object.assign(document.createElement("div"), { className: "info" });
+    info.append(text(link(), `Processed: ${o.title} on OpenAerialMap`), actions);
+    box.append(thumb, info);
     detail.querySelector(".oams").append(box);
   });
   const facts = detail.querySelector(".facts");
