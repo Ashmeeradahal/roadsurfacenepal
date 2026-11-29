@@ -31,7 +31,10 @@ main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap:
 .right { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 section { display: grid; gap: 14px; min-width: 0; }
 
-#summary { margin: 14px 0 22px; display: grid; gap: 12px; }
+#summary { display: grid; gap: 12px; }
+.headrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 14px 0 22px; }
+.download { margin-left: auto; font-size: 13px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; text-decoration: none; }
+.download:hover { background: var(--hover); }
 .stats { display: flex; flex-wrap: wrap; gap: 12px; }
 .stat { padding: 12px 16px; min-width: 170px; }
 .stat b { display: block; font-size: 24px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -131,7 +134,7 @@ section { display: grid; gap: 14px; min-width: 0; }
 <div class="page">
   <header>
     <h1>Road Surface Damage <span class="nowrap">Drone Flights</span><span class="place">,&nbsp;Nepal</span> <span id="period" class="period"></span></h1>
-    <div id="summary"></div>
+    <div class="headrow"><div id="summary"></div><a class="download" href="data.geojson" download="data.geojson">Download GeoJSON</a></div>
   </header>
   <main>
     <div class="left">
