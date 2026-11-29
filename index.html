@@ -26,6 +26,8 @@ footer { padding-top: 10px; font-size: 12px; color: var(--muted); text-align: ce
 h2 { font-size: 18px; font-weight: 600; margin: 0; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
 main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: stretch; flex: 1; min-height: 0; }
+main.fit { flex: 0 1 auto; }
+main.fit #flights { flex: none; }
 .left { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; }
 #flights { flex: 1 1 0; min-height: 0; }
 .right { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -263,6 +265,7 @@ fetch("data.json").then(r => r.json()).then(data => {
     index: "flight",
     layout: "fitColumns",
     height: "100%",
+    renderVertical: "basic",
     responsiveLayout: "hide",
     placeholder: "No flights match these filters",
     selectableRows: 1,
@@ -298,6 +301,24 @@ fetch("data.json").then(r => r.json()).then(data => {
     if (!table.getSelectedData().length) overview(rows);
   });
   table.on("tableBuilt", () => overview(table.getRows("active")));
+  // With nothing selected the table shrinks to its rows and the map follows; a selection uses the full height for the details.
+  const fitTable = () => {
+    if (matchMedia("(max-width: 760px)").matches) return;
+    const main = document.querySelector("main");
+    const selected = table.getSelectedData().length > 0;
+    main.classList.toggle("fit", !selected);
+    if (selected) {
+      if (table.element.style.height !== "100%") table.setHeight("100%");
+      return;
+    }
+    const space = document.querySelector(".page").getBoundingClientRect().bottom - 24 - document.querySelector("footer").offsetHeight - main.getBoundingClientRect().top;
+    const rows = table.getRows("active").reduce((h, r) => h + r.getElement().offsetHeight, 0);
+    const want = Math.round(Math.max(160, Math.min(space, table.element.querySelector(".tabulator-header").offsetHeight + rows + 2)));
+    if (Math.abs(table.element.offsetHeight - want) > 1) table.setHeight(want);
+  };
+  table.on("renderComplete", fitTable);
+  table.on("rowSelectionChanged", fitTable);
+  addEventListener("resize", fitTable);
   const isDefault = f => f.field === "status" && [...f.value].sort().join() === [...DEFAULT_STATUS].sort().join();
   const showClear = () => { $("overview").hidden = !(table.getHeaderFilters().some(f => !isDefault(f)) || table.getSelectedData().length); };
   table.on("dataFiltered", showClear);
@@ -316,6 +337,7 @@ function drawOverview(qs, select) {
   $("legend").hidden = true;
   text($("title"), `All flights, ${qs.length} shown`);
   drawOthers(null);
+  drawOrthophotos(qs);
   const bounds = [];
   qs.forEach(q => bounds.push(...drawTrack(q, layer, select)));
   if (bounds.length) fit(bounds);
@@ -334,6 +356,16 @@ function drawTrack(q, target, select, pane = "overlayPane") {
   L.marker(track[0], { icon: L.divIcon({ html: `<span class="num ${q.status}">${f}</span>`, iconSize: [30, 20], iconAnchor: [15, 26] }), riseOnHover: true })
     .bindTooltip(tip).on("click", () => select(f)).addTo(target);
   return track;
+}
+
+let orthophotos = L.layerGroup().addTo(map);
+
+// Published orthophotos of the given flights: every filtered flight in the overview, one when selected.
+function drawOrthophotos(qs) {
+  map.removeLayer(orthophotos);
+  orthophotos = L.layerGroup().addTo(map);
+  new Set(qs.flatMap(q => (q.oam || []).map(o => o.id))).forEach(id =>
+    L.tileLayer(OAM_TILES(id), { pane: "oam", maxZoom: 22, attribution: '<a href="https://openaerialmap.org">OpenAerialMap</a>' }).addTo(orthophotos));
 }
 
 let everyFlight = [];
@@ -359,8 +391,6 @@ function drawSite(site) {
   layer = L.layerGroup().addTo(map);
   const sitePoints = allPoints.filter(p => p.s === site.site);
   site.qa.slice().sort((a, b) => a.start.localeCompare(b.start)).forEach((q, k) => flightColor.set(Number(q.flight), COLORS[k % COLORS.length]));
-  new Set(site.qa.flatMap(q => (q.oam || []).map(o => o.id))).forEach(id =>
-    L.tileLayer(OAM_TILES(id), { pane: "oam", maxZoom: 22, attribution: '<a href="https://openaerialmap.org">OpenAerialMap</a>' }).addTo(layer));
   drawSite.groups = new Map();
   site.qa.forEach(q => {
     const f = Number(q.flight);
@@ -394,6 +424,7 @@ function showFlight(q) {
   if (drawn !== q.site) drawSite(q.site);
   text($("title"), `${q.label}, flight ${f}`);
   drawOthers(q);
+  drawOrthophotos([q]);
   $("legend").hidden = false;
   drawSite.groups.forEach((g, key) => g.eachLayer(l => l.setStyle?.({ opacity: key === f ? 1 : 0.15, fillOpacity: key === f ? 0.9 : 0.1 })));
   const detail = $("detail");
