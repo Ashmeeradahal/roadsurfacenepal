@@ -39,17 +39,19 @@ section { display: grid; gap: 14px; min-width: 0; }
 .stat { padding: 12px 16px; min-width: 170px; }
 .stat b { display: block; font-size: 24px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .stat span { color: var(--muted); font-size: 12.5px; }
-.stat.Accepted b { color: var(--good); } .stat.Usable b { color: var(--warn); } .stat.Rejected b { color: var(--poor); }
+.stat.Accepted b { color: var(--good); } .stat.Usable b { color: var(--warn); } .stat.Reflight b { color: var(--poor); }
 
 .pill { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
-.pill.Accepted, .num.Accepted { color: var(--good); background: var(--good-bg); } .pill.Usable, .num.Usable { color: var(--warn); background: var(--warn-bg); } .pill.Rejected, .num.Rejected { color: var(--poor); background: var(--poor-bg); }
+.pill.Accepted, .num.Accepted { color: var(--good); background: var(--good-bg); } .pill.Usable, .num.Usable { color: var(--warn); background: var(--warn-bg); } .pill.Reflight, .num.Reflight { color: var(--poor); background: var(--poor-bg); }
 .bad { color: var(--poor); font-weight: 600; }
 
-.sitehead { position: absolute; top: 10px; left: 54px; right: 10px; z-index: 500; display: flex; align-items: flex-start; gap: 8px; pointer-events: none; }
+.sitehead { position: absolute; top: 10px; left: 54px; right: 10px; z-index: 500; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; pointer-events: none; }
 .sitehead > * { pointer-events: auto; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .sitehead h2 { font-size: 13px; font-weight: 600; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
 .sitehead button { margin-left: auto; font: inherit; font-size: 12px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; cursor: pointer; }
 .sitehead button:hover { background: var(--hover); }
+.toggles { display: flex; flex-wrap: wrap; gap: 8px; box-shadow: none; }
+.toggles > * { box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .others { flex: none; white-space: nowrap; display: flex; align-items: center; gap: 6px; font-size: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
 .others input { margin: 0; accent-color: var(--ink); }
 /* Tabulator, restyled to the page */
@@ -78,10 +80,13 @@ section { display: grid; gap: 14px; min-width: 0; }
 .mapwrap { position: relative; overflow: hidden; flex: 1; display: flex; }
 #map { flex: 1; }
 #map .leaflet-tile-pane { filter: grayscale(0.85) brightness(1.06) contrast(0.85); }
-.legend { position: absolute; left: 12px; bottom: 12px; z-index: 500; display: flex; gap: 12px; font-size: 12px; color: var(--muted);
-  background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; }
+.legend { position: absolute; left: 12px; right: 12px; width: fit-content; bottom: 22px; z-index: 500; display: flex; flex-wrap: wrap; gap: 2px 12px; white-space: nowrap; font-size: 12px; color: var(--muted);
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 3px 12px; }
 .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
 .legend .gap { background: var(--poor); } .legend .aside { background: var(--aside); }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+.damage { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.damage b { font-weight: 600; }
 
 [hidden] { display: none !important; }
 .tabulator-cell[tabulator-field="label"] { white-space: normal; text-wrap: pretty; }
@@ -114,7 +119,7 @@ section { display: grid; gap: 14px; min-width: 0; }
 @media (max-width: 760px) {
   .page { padding: 16px; height: auto; display: block; }
   h1 { font-size: 19px; text-wrap: balance; }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .stat { min-width: 0; padding: 10px 12px; }
   .stat b { font-size: 20px; }
   .stat span { font-size: 12px; display: block; line-height: 1.3; }
@@ -143,8 +148,8 @@ section { display: grid; gap: 14px; min-width: 0; }
     </div>
     <div class="right">
       <div class="mapwrap card"><div id="map"></div>
-        <div class="sitehead"><h2 id="title"></h2><label class="others" id="others" hidden><input type="checkbox" id="show-others"> Show other flights</label><button id="overview" type="button" hidden>Clear</button></div>
-        <div class="legend" id="legend" hidden><span><i class="gap"></i>Gap</span><span><i class="aside"></i>Set aside</span></div></div>
+        <div class="sitehead"><h2 id="title"></h2><div class="toggles"><label class="others"><input type="checkbox" id="show-damage"> Labels</label><label class="others" id="others" hidden><input type="checkbox" id="show-others"> Show other flights</label></div><button id="overview" type="button" hidden>Clear</button></div>
+        <div class="legend" id="legend" hidden><span class="flightkey"><i class="gap"></i>Gap</span><span class="flightkey"><i class="aside"></i>Set aside</span></div></div>
     </div>
   </main>
   <footer>© 2026 Ashmeera Dahal</footer>
@@ -153,6 +158,9 @@ section { display: grid; gap: 14px; min-width: 0; }
   <script src="https://unpkg.com/tabulator-tables@6.7.1/dist/js/tabulator.min.js"></script>
   <script>
 const COLORS = ["#2563eb", "#ea580c", "#7c3aed", "#0891b2", "#db2777", "#65a30d"];
+// Road damage classes in report/damage.geojson, in legend order
+const DAMAGE = { potholes: ["Pothole", "#f2a600"], edge_break: ["Edge break", "#00b894"], other: ["Other", "#6a4ce2"] };
+const BOX_ZOOM = 19; // labels are about 1 m across: dots below this zoom, boxes from it
 // Rule limits: a value outside them is shown in red.
 const LIMITS = { gimbal: 80, overlap: 70, height: 75, smallGaps: 2 };
 const has = v => v !== undefined && v !== null && v !== "";
@@ -225,7 +233,8 @@ function summarise(flights) {
   const count = (list, v) => list.filter(q => q.status === v).length;
   const stat = (v, label, note) => `<div class="stat card ${v}"><b>${count(flights, v)}</b><span>${label} · ${note}</span></div>`;
   $("summary").innerHTML =
-    `<div class="stats">${stat("Accepted", "Accepted", `of ${flights.length} flights`)}${stat("Usable", "Usable", "processed, issues flagged")}${stat("Rejected", "Rejected", "fly again")}</div>`;
+    `<div class="stats">${stat("Accepted", "Accepted", `of ${flights.length} flights`)}${stat("Usable", "Usable", "processed, issues flagged")}${stat("Reflight", "Reflight", "not processed")}` +
+    `<div class="stat card"><b>${flights.reduce((n, q) => n + (q.damage || 0), 0)}</b><span>Labels · road damage on ${flights.filter(q => q.damage).length} flights</span></div></div>`;
 }
 
 // A number cell, red when outside the rule limit.
@@ -239,7 +248,14 @@ const numCol = (title, field, unit, isBad) => ({
   },
 });
 
-fetch("data.json").then(r => r.json()).then(data => {
+Promise.all(["data.json", "damage.geojson"].map(u => fetch(u).then(r => r.json()))).then(([data, damage]) => {
+  drawDamage(damage);
+  damage.features.forEach(ft => {
+    const { flight: f, damage: kind } = ft.properties;
+    const c = damageCount.get(f) || {};
+    c[kind] = (c[kind] || 0) + 1;
+    damageCount.set(f, c);
+  });
   data.sites = data.sites.map(site => ({ ...site, qa: site.qa.filter(q => q.public !== false) })).filter(site => site.qa.length);
   const shown = new Set(data.sites.flatMap(site => site.qa.map(q => `${site.site}|${q.flight}`)));
   data.points = data.points.filter(p => shown.has(`${p.s}|${p.f}`));
@@ -255,7 +271,7 @@ fetch("data.json").then(r => r.json()).then(data => {
       gimbal: has(q.pitch_deg_median) ? Math.abs(Number(q.pitch_deg_median)) : "",
       height: has(q.height_m_max) ? Math.round(Number(q.height_m_max)) : "",
       overlap: has(q.forward_overlap_median) ? Number(q.forward_overlap_median) : "",
-      gapcount: has(q.gaps) ? Number(q.gaps) : "",
+      damage: damageCount.has(Number(q.flight)) ? Object.values(damageCount.get(Number(q.flight))).reduce((a, b) => a + b) : "",
     };
   }));
   allPoints = data.points;
@@ -282,12 +298,13 @@ fetch("data.json").then(r => r.json()).then(data => {
         headerFilterFunc: (term, label, q) => [label, q.site.label, (q.folders || "").replace(/ \(\d+\)/g, ""), `flights/flight_${String(q.flight).padStart(3, "0")}`].join(" ").toLowerCase().includes(term.toLowerCase()) },
       { title: "Date", field: "start", minWidth: 100, responsive: 3, formatter: cell => `${day(cell.getValue())}, ${cell.getValue().slice(11, 16)}` },
       { title: "Status", field: "status", minWidth: 96, responsive: 0, formatter: cell => pill(cell.getValue()),
-        headerFilter: "list", headerFilterParams: { values: ["Accepted", "Usable", "Rejected"], multiselect: true }, headerFilterPlaceholder: "All",
+        headerFilter: "list", headerFilterParams: { values: ["Accepted", "Usable", "Reflight"], multiselect: true }, headerFilterPlaceholder: "All",
         headerFilterFunc: "in", headerFilterEmptyCheck: v => !v || !v.length },
+      { title: "Labels", field: "damage", hozAlign: "right", headerHozAlign: "right", sorter: "number", minWidth: 80, responsive: 2,
+        formatter: cell => has(cell.getValue()) ? cell.getValue() : (cell.getData().oam || []).length ? "NA" : "–" },
       numCol("Gimbal", "gimbal", "°", v => v < LIMITS.gimbal),
       numCol("Height", "height", " m", v => v > LIMITS.height),
       { ...numCol("Overlap", "overlap", "%", v => v < LIMITS.overlap), minWidth: 86 },
-      numCol("Gaps", "gapcount", "", (v, q) => !gapsOk(q)),
       { title: "Processed", field: "oam", minWidth: 108, responsive: 2, headerSort: false,
         formatter: cell => (cell.getValue() || []).length ? '<span class="pill Accepted">Yes</span>' : "No",
         headerFilter: "list", headerFilterParams: { values: { "": "All", yes: "Yes", no: "No" } }, headerFilterPlaceholder: "All",
@@ -318,6 +335,49 @@ fetch("data.json").then(r => r.json()).then(data => {
   $("overview").onclick = () => { table.clearHeaderFilter(); table.setHeaderFilterValue("status", DEFAULT_STATUS); table.deselectRow(); };
 });
 
+const damageCount = new Map(); // flight number to { class: count }
+map.createPane("damage").style.zIndex = 450;
+const damageLayers = new Map(); // flight number to its labels as { dots, boxes }
+let damageFlight = null; // the open flight, or null in the overview
+
+// Every label as a dot and as its box, coloured by class; shown when "Labels" is ticked.
+function drawDamage(fc) {
+  fc.features.forEach(ft => {
+    const f = ft.properties.flight, color = DAMAGE[ft.properties.damage][1];
+    if (!damageLayers.has(f)) damageLayers.set(f, { dots: L.layerGroup(), boxes: L.layerGroup() });
+    const g = damageLayers.get(f);
+    const box = L.geoJSON(ft, { pane: "damage", interactive: false, style: { color, weight: 2.5, fillColor: color, fillOpacity: 0.5 } });
+    box.addTo(g.boxes);
+    L.circleMarker(box.getBounds().getCenter(), { pane: "damage", interactive: false, radius: 5, color: "#ffffff", weight: 1.5, fillColor: color, fillOpacity: 1 }).addTo(g.dots);
+  });
+  $("legend").append(...Object.values(DAMAGE).map(([name, color]) => {
+    const span = Object.assign(document.createElement("span"), { className: "damagekey" });
+    span.append(Object.assign(document.createElement("i"), { style: `background:${color}` }), name);
+    return span;
+  }));
+  $("show-damage").onchange = showDamage;
+  map.on("zoomend", showDamage);
+  showDamage();
+}
+
+// Labels of the open flight, or of every flight in the overview: dots zoomed out, boxes zoomed in.
+function showDamage() {
+  const on = $("show-damage").checked, zoomedIn = map.getZoom() >= BOX_ZOOM;
+  damageLayers.forEach((g, f) => {
+    const shown = on && (damageFlight === null || f === damageFlight);
+    [[g.dots, shown && !zoomedIn], [g.boxes, shown && zoomedIn]].forEach(([layer, show]) => show ? layer.addTo(map) : layer.remove());
+  });
+  showLegend();
+}
+
+// The legend lists gaps and set-aside photos with a flight open, and the damage classes when ticked.
+function showLegend() {
+  const flightOpen = !$("detail").hidden, damageOn = $("show-damage").checked;
+  document.querySelectorAll("#legend .flightkey").forEach(el => { el.hidden = !flightOpen; });
+  document.querySelectorAll("#legend .damagekey").forEach(el => { el.hidden = !damageOn; });
+  $("legend").hidden = !(flightOpen || damageOn);
+}
+
 const statusColor = s => getComputedStyle(document.documentElement).getPropertyValue({ Accepted: "--good", Usable: "--warn" }[s] || "--poor");
 
 // Every flight in the table's current filter as one track, coloured by status; no orthophotos.
@@ -326,7 +386,8 @@ function drawOverview(qs, select) {
   map.removeLayer(layer);
   layer = L.layerGroup().addTo(map);
   $("detail").hidden = true;
-  $("legend").hidden = true;
+  damageFlight = null;
+  showDamage();
   text($("title"), `All flights, ${qs.length} shown`);
   drawOthers(null);
   drawOrthophotos(qs);
@@ -417,13 +478,24 @@ function showFlight(q) {
   text($("title"), `${q.label}, flight ${f}`);
   drawOthers(q);
   drawOrthophotos([q]);
-  $("legend").hidden = false;
   drawSite.groups.forEach((g, key) => g.eachLayer(l => l.setStyle?.({ opacity: key === f ? 1 : 0.15, fillOpacity: key === f ? 0.9 : 0.1 })));
   const detail = $("detail");
   detail.hidden = false;
   detail.innerHTML = `<div class="head"><b>Flight ${f}</b>${pill(q.status)}<span class="meta"></span></div>` +
-    `<p class="reason"></p>${tele(q) ? `<p class="telenote">Rejected: taken with the 70 mm telephoto camera, which gives a distorted orthophoto. Fly again with the main 28 mm camera (select it in DJI Fly before starting the waypoint flight).</p>` : ""}` +
-    `<div class="oams"></div><ul class="checks"></ul><dl class="facts"></dl>`;
+    `<p class="reason"></p>${tele(q) ? `<p class="telenote">Reflight: taken with the 70 mm telephoto camera, which gives a distorted orthophoto. Fly again with the main 28 mm camera (select it in DJI Fly before starting the waypoint flight).</p>` : ""}` +
+    `<div class="oams"></div><p class="damage"></p><ul class="checks"></ul><dl class="facts"></dl>`;
+  damageFlight = f;
+  showDamage();
+  const counts = damageCount.get(f), damageBox = detail.querySelector(".damage");
+  if (counts) {
+    damageBox.append(text(document.createElement("b"), `Labels: ${q.damage}`));
+    Object.entries(DAMAGE).filter(([kind]) => counts[kind]).forEach(([kind, [name, color]]) => {
+      const span = document.createElement("span");
+      span.append(Object.assign(document.createElement("i"), { className: "swatch", style: `background:${color}` }), `${name} ${counts[kind]}`);
+      damageBox.append(span);
+    });
+  } else if ((q.oam || []).length) text(damageBox, "Labels: NA");
+  else damageBox.hidden = true;
   text(detail.querySelector(".meta"), `${q.start.slice(0, 10)}, ${q.start.slice(11, 16)} to ${q.end.slice(11, 16)}`);
   text(detail.querySelector(".reason"), q.reason);
   (q.oam || []).forEach(o => {
@@ -469,7 +541,7 @@ function showFlight(q) {
   });
   fact("Local folder", text(Object.assign(document.createElement("code"), { className: "chip" }), `flights/flight_${String(f).padStart(3, "0")}`));
   fact("Drone", q.drone);
-  fact("Camera", text(Object.assign(document.createElement("span"), { className: `pill ${tele(q) ? "Rejected" : "Accepted"}` }),
+  fact("Camera", text(Object.assign(document.createElement("span"), { className: `pill ${tele(q) ? "Reflight" : "Accepted"}` }),
     `${tele(q) ? "Tele" : "Main"}, ${q.focal_35mm} mm`));
   fact("Photos used", `${q.mapping} of ${q.images}`);
   if (q.gsd_cm_median) fact("Ground resolution", `${q.gsd_cm_median} cm/px`);
