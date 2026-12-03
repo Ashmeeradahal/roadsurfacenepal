@@ -218,7 +218,8 @@ function checklist(q, list) {
   ];
   const passed = rows.filter(r => r[1] === "pass").length;
   list.append(text(Object.assign(document.createElement("li"), { className: "head" }),
-    passed === rows.length ? "All checks pass: this flight goes to processing." : `${passed} of ${rows.length} checks pass. All must pass for the flight to be processed.`));
+    (q.oam || []).length ? `Processed on OpenAerialMap; ${passed} of ${rows.length} checks pass.`
+    : passed === rows.length ? "All checks pass: this flight goes to processing." : `${passed} of ${rows.length} checks pass. All must pass for the flight to be processed.`));
   const mark = { pass: "Pass", fail: "Fix", wait: "Pending" };
   rows.forEach(([label, state, value]) => {
     const li = Object.assign(document.createElement("li"), { className: state });
@@ -284,6 +285,7 @@ Promise.all(["data.json", "damage.geojson"].map(u => fetch(u).then(r => r.json()
     data: flights,
     index: "flight",
     layout: "fitColumns",
+    responsiveLayout: "hide",
     height: "100%",
     placeholder: "No flights match these filters",
     selectableRows: 1,
@@ -291,7 +293,7 @@ Promise.all(["data.json", "damage.geojson"].map(u => fetch(u).then(r => r.json()
     initialHeaderFilter: [{ field: "status", value: DEFAULT_STATUS }],
     columns: [
       { title: "Flight", field: "flight", sorter: "number", width: 76, responsive: 0 },
-      { title: "Site", field: "label", minWidth: 210, widthGrow: 3, responsive: 1, headerFilter: "input", headerFilterPlaceholder: "Site or folder",
+      { title: "Site", field: "label", minWidth: 150, widthGrow: 3, responsive: 1, headerFilter: "input", headerFilterPlaceholder: "Site or folder",
         formatter: cell => { const q = cell.getData(), el = document.createElement("span");
           if (q.title) el.append(q.title, " ", text(Object.assign(document.createElement("span"), { className: "place" }), `· ${q.place}`)); else text(el, q.label);
           return el; },
