@@ -249,7 +249,7 @@ const numCol = (title, field, unit, isBad) => ({
   },
 });
 
-Promise.all(["data.json", "damage.geojson"].map(u => fetch(u).then(r => r.json()))).then(([data, damage]) => {
+Promise.all(["data.json", "roadsurfacedamage_drone.geojson"].map(u => fetch(u).then(r => r.json()))).then(([data, damage]) => {
   drawDamage(damage);
   damage.features.forEach(ft => {
     const { flight: f, damage: kind } = ft.properties;
