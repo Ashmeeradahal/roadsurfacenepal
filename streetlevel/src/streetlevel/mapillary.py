@@ -23,12 +23,12 @@ class MapillaryClient:
         return self.get(image_id, {"fields": "sequence"})["sequence"]
 
     def sequence_images(self, sequence_id: str) -> list[dict]:
-        """Every image of a sequence with its GPS position and capture time."""
+        """Every image of a sequence with its processed position, heading and capture time."""
         images = self.get(
             "images",
             {
                 "sequence_ids": sequence_id,
-                "fields": "id,geometry,captured_at,sequence",
+                "fields": "id,computed_geometry,computed_compass_angle,captured_at,sequence",
                 "limit": str(IMAGES_LIMIT),
             },
         )["data"]

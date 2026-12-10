@@ -1,6 +1,6 @@
 # Street-level imagery
 
-Builds `../streetlevel.geojson` for the website. It reads the Mapillary links in `links.csv`, downloads every image of each link's sequence from the Mapillary Graph API, and tags each image with the drone flights whose footprint in `../data.geojson` covers its GPS position.
+Builds `../streetlevel.geojson` for the website. It reads the Mapillary links in `links.csv`, downloads every image of each link's sequence from the Mapillary Graph API, and tags each image with the drone flights whose footprint in `../data.geojson` covers its position. Positions and headings are Mapillary's `computed_geometry` and `computed_compass_angle`, the values after its image processing.
 
 ## Running
 

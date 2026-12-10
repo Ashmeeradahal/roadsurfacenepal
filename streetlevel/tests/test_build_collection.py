@@ -24,13 +24,15 @@ class RecordedClient:
                     "id": "2",
                     "sequence": "seqA",
                     "captured_at": 200,
-                    "geometry": {"coordinates": [84.0, 28.005]},
+                    "computed_compass_angle": 90.04,
+                    "computed_geometry": {"coordinates": [84.0, 28.005]},
                 },
                 {
                     "id": "1",
                     "sequence": "seqA",
                     "captured_at": 100,
-                    "geometry": {"coordinates": [83.005, 28.005]},
+                    "computed_compass_angle": 90.04,
+                    "computed_geometry": {"coordinates": [83.005, 28.005]},
                 },
             ],
             "seqB": [
@@ -38,7 +40,8 @@ class RecordedClient:
                     "id": "3",
                     "sequence": "seqB",
                     "captured_at": 50,
-                    "geometry": {"coordinates": [83.001, 28.001]},
+                    "computed_compass_angle": 90.04,
+                    "computed_geometry": {"coordinates": [83.001, 28.001]},
                 }
             ],
         }
@@ -69,3 +72,10 @@ def test_images_are_ordered_by_capture_time_and_tagged_with_covering_flights() -
         for f in collection["features"]
     ]
     assert summary == [("1", [5]), ("2", []), ("3", [5])]
+
+
+def test_image_heading_is_carried_rounded_to_one_decimal() -> None:
+    collection = build_collection(
+        RecordedClient(), ["3"], FlightFootprints({"features": [FOOTPRINT]})
+    )
+    assert collection["features"][0]["properties"]["compass_angle"] == 90.0

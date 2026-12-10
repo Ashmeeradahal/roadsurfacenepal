@@ -18,7 +18,7 @@ class SequenceSource(Protocol):
 
 
 def image_feature(image: dict, footprints: FlightFootprints) -> dict:
-    longitude, latitude = image["geometry"]["coordinates"]
+    longitude, latitude = image["computed_geometry"]["coordinates"]
     return {
         "type": "Feature",
         "geometry": {
@@ -29,6 +29,7 @@ def image_feature(image: dict, footprints: FlightFootprints) -> dict:
             "image_id": image["id"],
             "sequence_id": image["sequence"],
             "captured_at": image["captured_at"],
+            "compass_angle": round(image["computed_compass_angle"], 1),
             "url": VIEWER.format(image["id"]),
             "flights": footprints.flights_covering(longitude, latitude),
         },

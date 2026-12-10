@@ -7,6 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315803d'/%3E%3Cpath d='M11 29 15 3h2l4 26' fill='none' stroke='white' stroke-width='2.5'/%3E%3Cpath d='M16 8v3m0 5v3m0 5v3' stroke='white' stroke-width='1.6'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.7.1/dist/css/tabulator.min.css">
+  <link rel="stylesheet" href="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
   <style>
@@ -90,6 +91,19 @@ section { display: grid; gap: 14px; min-width: 0; }
 .streetbox { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
 .streetbox b { font-weight: 600; }
 .streetbox a { color: var(--ink); }
+.streetview { flex: 0 0 45%; display: flex; flex-direction: column; overflow: hidden; }
+.streetview .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.streetview .bar > :first-child { margin-right: auto; font-weight: 600; font-size: 13px; }
+.streetview .bar a, .streetview .bar button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; cursor: pointer; text-decoration: none; }
+.streetview .bar a:hover, .streetview .bar button:hover { background: var(--hover); }
+.streetview .bar label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.streetview .bar input { margin: 0; accent-color: var(--ink); }
+#mly { flex: 1; position: relative; min-height: 0; }
+/* Compare mode */
+body.compare main { grid-template-columns: minmax(0, 1fr); }
+body.compare .left { display: none; }
+body.compare .right { flex-direction: row; }
+body.compare .mapwrap, body.compare .streetview { flex: 1 1 0; }
 
 [hidden] { display: none !important; }
 .tabulator-cell[tabulator-field="label"] { white-space: normal; text-wrap: pretty; }
@@ -131,6 +145,10 @@ section { display: grid; gap: 14px; min-width: 0; }
   #flights { height: 70vh !important; }
   .right { order: -1; }
   #map { height: 340px; min-height: 0; }
+  #mly { height: 300px; flex: none; }
+  body.compare .right { flex-direction: column; }
+  body.compare .mapwrap, body.compare .streetview { flex: none; }
+  body.compare #map, body.compare #mly { height: 45vh; }
   #detail { padding: 14px; max-height: none; }
   #flights .tabulator-cell { padding: 7px 8px; }
   .checks li { grid-template-columns: 48px 1fr; gap: 2px 8px; padding: 7px 10px; }
@@ -153,16 +171,24 @@ section { display: grid; gap: 14px; min-width: 0; }
       <div class="mapwrap card"><div id="map"></div>
         <div class="sitehead"><h2 id="title"></h2><div class="toggles"><label class="others"><input type="checkbox" id="show-damage"> Labels</label><label class="others"><input type="checkbox" id="show-street"> Street level</label><label class="others" id="others" hidden><input type="checkbox" id="show-others"> Show other flights</label></div><button id="overview" type="button" hidden>Clear</button></div>
         <div class="legend" id="legend" hidden><span class="flightkey"><i class="gap"></i>Gap</span><span class="flightkey"><i class="aside"></i>Set aside</span><span class="streetkey"><i class="street"></i>Street-level image</span></div></div>
+      <div id="streetview" class="streetview card" hidden>
+        <div class="bar"><span id="streetview-title"></span><label title="Turn the map so the photo's view points up; untick to rotate by hand with Shift and two-finger scroll"><input type="checkbox" id="align" checked> Align with photo</label><a id="streetview-link" target="_blank" rel="noopener">Open on Mapillary</a><button id="streetview-close" type="button" title="Esc">Exit compare</button></div>
+        <div id="mly"></div>
+      </div>
     </div>
   </main>
   <footer>© 2026 Ashmeera Dahal</footer>
 </div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
   <script src="https://unpkg.com/tabulator-tables@6.7.1/dist/js/tabulator.min.js"></script>
+  <script src="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.js"></script>
   <script>
 const COLORS = ["#2563eb", "#ea580c", "#7c3aed", "#0891b2", "#db2777", "#65a30d"];
 // Road damage classes in report/damage.geojson, in legend order
 const DAMAGE = { potholes: ["Pothole", "#f2a600"], edge_break: ["Edge break", "#00b894"], other: ["Other", "#6a4ce2"] };
+// Website-only Mapillary client token with READ scope; MapillaryJS needs it in the browser.
+const MAPILLARY_VIEWER_TOKEN = "MLY|29697285536622537|46cda0ecbe0eaa2b291f94bac76eebf9";
 const BOX_ZOOM = 19; // labels are about 1 m across: dots below this zoom, boxes from it
 // Rule limits: a value outside them is shown in red.
 const LIMITS = { gimbal: 80, overlap: 70, height: 75, smallGaps: 2 };
@@ -180,18 +206,19 @@ const text = (el, value) => { el.textContent = value; return el; };
 const pill = v => `<span class="pill ${v}">${v}</span>`;
 const day = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
-const map = L.map("map", { preferCanvas: true, zoomSnap: 0.25 });
+// A larger wheel step gives finer trackpad zoom; tilt stays off so the orthophoto reads as a plan view.
+const map = L.map("map", { preferCanvas: true, zoomSnap: 0.25, wheelPxPerZoomLevel: 120, rotate: true, pitchDrag: false });
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 22,
   maxNativeZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
 }).addTo(map);
 // Published orthophotos sit above the greyed base map and below the flight points.
-map.createPane("oam").style.zIndex = 250;
-map.createPane("others").style.zIndex = 390;
+map.createPane("oam", map.getPane("rotatePane")).style.zIndex = 250;
+map.createPane("others", map.getPane("rotatePane")).style.zIndex = 390;
 let layer = L.layerGroup().addTo(map);
 let allPoints = [];
-// The map is as tall as the table column, which grows when a flight's detail opens: refit after each resize.
+// The map resizes with the table column and with compare mode: refit after each resize.
 let fitted = null;
 const fit = latlngs => { fitted = L.latLngBounds(latlngs); map.fitBounds(fitted, { padding: [30, 30] }); };
 new ResizeObserver(() => { map.invalidateSize(); if (fitted) map.fitBounds(fitted, { padding: [30, 30] }); }).observe($("map"));
@@ -348,7 +375,7 @@ Promise.all(["data.json", "roadsurfacedamage_drone.geojson", "streetlevel.geojso
 });
 
 const damageCount = new Map(); // flight number to { class: count }
-map.createPane("damage").style.zIndex = 450;
+map.createPane("damage", map.getPane("rotatePane")).style.zIndex = 450;
 const damageLayers = new Map(); // flight number to its labels as { dots, boxes }
 let damageFlight = null; // the open flight, or null in the overview
 
@@ -358,7 +385,7 @@ function drawDamage(fc) {
     const f = ft.properties.flight, color = DAMAGE[ft.properties.damage][1];
     if (!damageLayers.has(f)) damageLayers.set(f, { dots: L.layerGroup(), boxes: L.layerGroup() });
     const g = damageLayers.get(f);
-    const box = L.geoJSON(ft, { pane: "damage", interactive: false, style: { color, weight: 2.5, fillColor: color, fillOpacity: 0.5 } });
+    const box = L.geoJSON(ft, { pane: "damage", interactive: false, style: { color, weight: 2.5, fill: false } });
     box.addTo(g.boxes);
     L.circleMarker(box.getBounds().getCenter(), { pane: "damage", interactive: false, radius: 5, color: "#ffffff", weight: 1.5, fillColor: color, fillOpacity: 1 }).addTo(g.dots);
   });
@@ -376,7 +403,7 @@ function drawDamage(fc) {
 function showDamage() {
   const on = $("show-damage").checked, zoomedIn = map.getZoom() >= BOX_ZOOM;
   damageLayers.forEach((g, f) => {
-    const shown = on && (damageFlight === null || f === damageFlight);
+    const shown = on && (damageFlight === null || f === damageFlight || streetViewFlights.has(f));
     [[g.dots, shown && !zoomedIn], [g.boxes, shown && zoomedIn]].forEach(([layer, show]) => show ? layer.addTo(map) : layer.remove());
   });
   showLegend();
@@ -392,8 +419,10 @@ function showLegend() {
 }
 
 const streetByFlight = new Map(); // flight number to { images, sequences: sequence id to first image link }
-map.createPane("street").style.zIndex = 440;
+map.createPane("street", map.getPane("rotatePane")).style.zIndex = 440;
 const streetLayer = L.layerGroup();
+// Clicks within 10 px of a dot open it, as the dots are drawn small.
+const streetRenderer = L.canvas({ pane: "street", tolerance: 10 });
 
 // Every Mapillary image as a dot; images inside a drone footprint are counted against that flight.
 function drawStreet(fc) {
@@ -401,10 +430,11 @@ function drawStreet(fc) {
   fc.features.forEach(ft => {
     const { sequence_id, url, flights } = ft.properties;
     const [lng, lat] = ft.geometry.coordinates;
-    L.circleMarker([lat, lng], { pane: "street", radius: 3, color: "#ffffff", weight: 1, fillColor: color, fillOpacity: flights.length ? 1 : 0.45 })
+    L.circleMarker([lat, lng], { pane: "street", renderer: streetRenderer, radius: 3, color: "#ffffff", weight: 1, fillColor: color, fillOpacity: flights.length ? 1 : 0.45 })
       .bindTooltip(flights.length ? `Street-level image, flight ${flights.join(", ")}` : "Street-level image, outside drone flights")
-      .on("click", () => window.open(url, "_blank", "noopener"))
+      .on("click", () => openStreetView(ft.properties.image_id))
       .addTo(streetLayer);
+    streetById.set(ft.properties.image_id, { ...ft.properties, latlng: [lat, lng] });
     flights.forEach(f => {
       if (!streetByFlight.has(f)) streetByFlight.set(f, { images: 0, sequences: new Map() });
       const entry = streetByFlight.get(f);
@@ -420,6 +450,68 @@ function drawStreet(fc) {
     showLegend();
   };
 }
+
+const streetById = new Map(); // image id to its properties in streetlevel.geojson
+let streetViewFlights = new Set(); // flights covering the image open in the viewer
+let streetViewer = null;
+const streetOrthophotos = L.layerGroup().addTo(map);
+const camera = L.marker([0, 0], { interactive: false, icon: L.divIcon({ className: "camera", iconSize: [44, 44], iconAnchor: [22, 22],
+  html: '<svg viewBox="-22 -22 44 44" width="44" height="44"><path d="M0 0 L-12 -20 A23 23 0 0 1 12 -20 Z" fill="#0284c7" fill-opacity=".35" stroke="#0284c7"/><circle r="6" fill="#0284c7" stroke="#fff" stroke-width="2"/></svg>' }) });
+let cameraHeading = 0;
+// leaflet-rotate turns the map clockwise by its bearing, so a heading shows on screen at heading plus bearing.
+const drawCamera = () => { camera.getElement().querySelector("svg").style.transform = `rotate(${cameraHeading + map.getBearing()}deg)`; };
+function pointCamera(heading) {
+  cameraHeading = heading;
+  if ($("align").checked) map.setBearing(-heading);
+  drawCamera();
+}
+map.on("rotate", () => { if (map.hasLayer(camera)) drawCamera(); });
+$("align").onchange = () => { map.setBearing($("align").checked ? -cameraHeading : 0); };
+
+// Open a street-level image in compare mode; the map follows the viewer over the orthophotos and labels of the covering flights.
+function openStreetView(imageId) {
+  if (!MAPILLARY_VIEWER_TOKEN) throw new Error("MAPILLARY_VIEWER_TOKEN is empty");
+  if (streetViewer) closeStreetView();
+  const start = streetById.get(imageId);
+  $("streetview").hidden = false;
+  document.body.classList.add("compare");
+  $("show-damage").checked = true;
+  camera.setLatLng(start.latlng).addTo(map);
+  pointCamera(start.compass_angle);
+  streetViewer = new mapillary.Viewer({ accessToken: MAPILLARY_VIEWER_TOKEN, container: "mly", imageId, component: { cover: false } });
+  streetViewer.on("image", event => followStreetImage(event.image));
+  streetViewer.on("bearing", event => pointCamera(event.bearing));
+}
+
+function followStreetImage(image) {
+  const { lat, lng } = image.lngLat;
+  const known = streetById.get(image.id);
+  streetViewFlights = new Set(known ? known.flights : []);
+  text($("streetview-title"), known && known.flights.length ? `Street level, flight ${known.flights.join(", ")}` : "Street level, outside drone flights");
+  $("streetview-link").href = known ? known.url : `https://www.mapillary.com/app/?pKey=${image.id}&focus=photo`;
+  streetOrthophotos.clearLayers();
+  drawOrthophotos(everyFlight.filter(q => streetViewFlights.has(Number(q.flight))), streetOrthophotos);
+  camera.setLatLng([lat, lng]);
+  pointCamera(image.computedCompassAngle);
+  fitted = null;
+  map.setView([lat, lng], Math.max(map.getZoom(), BOX_ZOOM));
+  showDamage();
+}
+
+// The viewer is removed on close so that no late event redraws the map and reopening the same image loads it afresh.
+function closeStreetView() {
+  streetViewer.remove();
+  streetViewer = null;
+  $("streetview").hidden = true;
+  document.body.classList.remove("compare");
+  camera.remove();
+  map.setBearing(0);
+  streetOrthophotos.clearLayers();
+  streetViewFlights = new Set();
+  showDamage();
+}
+$("streetview-close").onclick = closeStreetView;
+document.addEventListener("keydown", event => { if (event.key === "Escape" && streetViewer) closeStreetView(); });
 
 const statusColor = s => getComputedStyle(document.documentElement).getPropertyValue({ Accepted: "--good", Usable: "--warn" }[s] || "--poor");
 
@@ -457,11 +549,14 @@ function drawTrack(q, target, select, pane = "overlayPane") {
 let orthophotos = L.layerGroup().addTo(map);
 
 // Published orthophotos of the given flights: every filtered flight in the overview, one when selected.
-function drawOrthophotos(qs) {
-  map.removeLayer(orthophotos);
-  orthophotos = L.layerGroup().addTo(map);
+function drawOrthophotos(qs, target = null) {
+  if (!target) {
+    map.removeLayer(orthophotos);
+    orthophotos = L.layerGroup().addTo(map);
+    target = orthophotos;
+  }
   new Set(qs.flatMap(q => (q.oam || []).map(o => o.id))).forEach(id =>
-    L.tileLayer(OAM_TILES(id), { pane: "oam", maxZoom: 22, attribution: '<a href="https://openaerialmap.org">OpenAerialMap</a>' }).addTo(orthophotos));
+    L.tileLayer(OAM_TILES(id), { pane: "oam", maxZoom: 22, attribution: '<a href="https://openaerialmap.org">OpenAerialMap</a>' }).addTo(target));
 }
 
 let everyFlight = [];
