@@ -12,7 +12,7 @@
   <style>
 :root {
   --bg: #ffffff; --card: #ffffff; --ink: #18181b; --muted: #71717a; --line: #e7e5e4; --hover: #f4f4f2;
-  --good: #15803d; --good-bg: #ecfdf3; --warn: #b45309; --warn-bg: #fff7ed; --poor: #dc2626; --poor-bg: #fef2f2; --aside: #9ca3af;
+  --good: #15803d; --good-bg: #ecfdf3; --warn: #b45309; --warn-bg: #fff7ed; --poor: #dc2626; --poor-bg: #fef2f2; --aside: #9ca3af; --street: #0284c7;
   font: 14px/1.5 "IBM Plex Sans", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -83,10 +83,13 @@ section { display: grid; gap: 14px; min-width: 0; }
 .legend { position: absolute; left: 12px; right: 12px; width: fit-content; bottom: 22px; z-index: 500; display: flex; flex-wrap: wrap; gap: 2px 12px; white-space: nowrap; font-size: 12px; color: var(--muted);
   background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 3px 12px; }
 .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
-.legend .gap { background: var(--poor); } .legend .aside { background: var(--aside); }
+.legend .gap { background: var(--poor); } .legend .aside { background: var(--aside); } .legend .street { background: var(--street); }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
 .damage { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .damage b { font-weight: 600; }
+.streetbox { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+.streetbox b { font-weight: 600; }
+.streetbox a { color: var(--ink); }
 
 [hidden] { display: none !important; }
 .tabulator-cell[tabulator-field="label"] { white-space: normal; text-wrap: pretty; }
@@ -148,8 +151,8 @@ section { display: grid; gap: 14px; min-width: 0; }
     </div>
     <div class="right">
       <div class="mapwrap card"><div id="map"></div>
-        <div class="sitehead"><h2 id="title"></h2><div class="toggles"><label class="others"><input type="checkbox" id="show-damage"> Labels</label><label class="others" id="others" hidden><input type="checkbox" id="show-others"> Show other flights</label></div><button id="overview" type="button" hidden>Clear</button></div>
-        <div class="legend" id="legend" hidden><span class="flightkey"><i class="gap"></i>Gap</span><span class="flightkey"><i class="aside"></i>Set aside</span></div></div>
+        <div class="sitehead"><h2 id="title"></h2><div class="toggles"><label class="others"><input type="checkbox" id="show-damage"> Labels</label><label class="others"><input type="checkbox" id="show-street"> Street level</label><label class="others" id="others" hidden><input type="checkbox" id="show-others"> Show other flights</label></div><button id="overview" type="button" hidden>Clear</button></div>
+        <div class="legend" id="legend" hidden><span class="flightkey"><i class="gap"></i>Gap</span><span class="flightkey"><i class="aside"></i>Set aside</span><span class="streetkey"><i class="street"></i>Street-level image</span></div></div>
     </div>
   </main>
   <footer>© 2026 Ashmeera Dahal</footer>
@@ -235,7 +238,8 @@ function summarise(flights) {
   const stat = (v, label, note) => `<div class="stat card ${v}"><b>${count(flights, v)}</b><span>${label} · ${note}</span></div>`;
   $("summary").innerHTML =
     `<div class="stats">${stat("Accepted", "Accepted", `of ${flights.length} flights`)}${stat("Usable", "Usable", "processed, issues flagged")}${stat("Reflight", "Reflight", "not processed")}` +
-    `<div class="stat card"><b>${flights.reduce((n, q) => n + (q.damage || 0), 0)}</b><span>Labels · road damage on ${flights.filter(q => q.damage).length} flights</span></div></div>`;
+    `<div class="stat card"><b>${flights.reduce((n, q) => n + (q.damage || 0), 0)}</b><span>Labels · road damage on ${flights.filter(q => q.damage).length} flights</span></div>` +
+    `<div class="stat card"><b>${flights.filter(q => q.street).length}</b><span>Street level · flights with Mapillary imagery</span></div></div>`;
 }
 
 // A number cell, red when outside the rule limit.
@@ -249,8 +253,9 @@ const numCol = (title, field, unit, isBad) => ({
   },
 });
 
-Promise.all(["data.json", "roadsurfacedamage_drone.geojson"].map(u => fetch(u).then(r => r.json()))).then(([data, damage]) => {
+Promise.all(["data.json", "roadsurfacedamage_drone.geojson", "streetlevel.geojson"].map(u => fetch(u).then(r => r.json()))).then(([data, damage, street]) => {
   drawDamage(damage);
+  drawStreet(street);
   damage.features.forEach(ft => {
     const { flight: f, damage: kind } = ft.properties;
     const c = damageCount.get(f) || {};
@@ -273,6 +278,7 @@ Promise.all(["data.json", "roadsurfacedamage_drone.geojson"].map(u => fetch(u).t
       height: has(q.height_m_max) ? Math.round(Number(q.height_m_max)) : "",
       overlap: has(q.forward_overlap_median) ? Number(q.forward_overlap_median) : "",
       damage: damageCount.has(Number(q.flight)) ? Object.values(damageCount.get(Number(q.flight))).reduce((a, b) => a + b) : "",
+      street: streetByFlight.has(Number(q.flight)),
     };
   }));
   allPoints = data.points;
@@ -311,6 +317,10 @@ Promise.all(["data.json", "roadsurfacedamage_drone.geojson"].map(u => fetch(u).t
         formatter: cell => (cell.getValue() || []).length ? '<span class="pill Accepted">Yes</span>' : "No",
         headerFilter: "list", headerFilterParams: { values: { "": "All", yes: "Yes", no: "No" } }, headerFilterPlaceholder: "All",
         headerFilterFunc: (want, oam) => (want === "yes") === Boolean(oam && oam.length) },
+      { title: "Street level", field: "street", minWidth: 112, responsive: 2, headerSort: false,
+        formatter: cell => cell.getValue() ? '<span class="pill Accepted">Yes</span>' : "No",
+        headerFilter: "list", headerFilterParams: { values: { "": "All", yes: "Yes", no: "No" } }, headerFilterPlaceholder: "All",
+        headerFilterFunc: (want, street) => (want === "yes") === street },
     ],
   });
   const select = f => { table.selectRow(f); table.scrollToRow(f, "center", false); };
@@ -372,12 +382,43 @@ function showDamage() {
   showLegend();
 }
 
-// The legend lists gaps and set-aside photos with a flight open, and the damage classes when ticked.
+// The legend lists gaps and set-aside photos with a flight open, and the damage classes and street-level images when ticked.
 function showLegend() {
-  const flightOpen = !$("detail").hidden, damageOn = $("show-damage").checked;
+  const flightOpen = !$("detail").hidden, damageOn = $("show-damage").checked, streetOn = $("show-street").checked;
   document.querySelectorAll("#legend .flightkey").forEach(el => { el.hidden = !flightOpen; });
   document.querySelectorAll("#legend .damagekey").forEach(el => { el.hidden = !damageOn; });
-  $("legend").hidden = !(flightOpen || damageOn);
+  document.querySelector("#legend .streetkey").hidden = !streetOn;
+  $("legend").hidden = !(flightOpen || damageOn || streetOn);
+}
+
+const streetByFlight = new Map(); // flight number to { images, sequences: sequence id to first image link }
+map.createPane("street").style.zIndex = 440;
+const streetLayer = L.layerGroup();
+
+// Every Mapillary image as a dot; images inside a drone footprint are counted against that flight.
+function drawStreet(fc) {
+  const color = getComputedStyle(document.documentElement).getPropertyValue("--street");
+  fc.features.forEach(ft => {
+    const { sequence_id, url, flights } = ft.properties;
+    const [lng, lat] = ft.geometry.coordinates;
+    L.circleMarker([lat, lng], { pane: "street", radius: 3, color: "#ffffff", weight: 1, fillColor: color, fillOpacity: flights.length ? 1 : 0.45 })
+      .bindTooltip(flights.length ? `Street-level image, flight ${flights.join(", ")}` : "Street-level image, outside drone flights")
+      .on("click", () => window.open(url, "_blank", "noopener"))
+      .addTo(streetLayer);
+    flights.forEach(f => {
+      if (!streetByFlight.has(f)) streetByFlight.set(f, { images: 0, sequences: new Map() });
+      const entry = streetByFlight.get(f);
+      entry.images += 1;
+      if (!entry.sequences.has(sequence_id)) entry.sequences.set(sequence_id, url);
+    });
+  });
+  const credit = '<a href="https://www.mapillary.com">Mapillary</a>';
+  $("show-street").onchange = () => {
+    const on = $("show-street").checked;
+    on ? streetLayer.addTo(map) : streetLayer.remove();
+    map.attributionControl[on ? "addAttribution" : "removeAttribution"](credit);
+    showLegend();
+  };
 }
 
 const statusColor = s => getComputedStyle(document.documentElement).getPropertyValue({ Accepted: "--good", Usable: "--warn" }[s] || "--poor");
@@ -485,7 +526,7 @@ function showFlight(q) {
   detail.hidden = false;
   detail.innerHTML = `<div class="head"><b>Flight ${f}</b>${pill(q.status)}<span class="meta"></span></div>` +
     `<p class="reason"></p>${tele(q) ? `<p class="telenote">Reflight: taken with the 70 mm telephoto camera, which gives a distorted orthophoto. Fly again with the main 28 mm camera (select it in DJI Fly before starting the waypoint flight).</p>` : ""}` +
-    `<div class="oams"></div><p class="damage"></p><ul class="checks"></ul><dl class="facts"></dl>`;
+    `<div class="oams"></div><p class="damage"></p><p class="streetbox"></p><ul class="checks"></ul><dl class="facts"></dl>`;
   damageFlight = f;
   showDamage();
   const counts = damageCount.get(f), damageBox = detail.querySelector(".damage");
@@ -498,6 +539,13 @@ function showFlight(q) {
     });
   } else if ((q.oam || []).length) text(damageBox, "Labels: NA");
   else damageBox.hidden = true;
+  const street = streetByFlight.get(f), streetBox = detail.querySelector(".streetbox");
+  if (street) {
+    streetBox.append(text(document.createElement("b"), `Street level: ${street.images} image${street.images === 1 ? "" : "s"} in ${street.sequences.size} sequence${street.sequences.size === 1 ? "" : "s"}`));
+    [...street.sequences.values()].forEach((url, k) =>
+      streetBox.append(text(Object.assign(document.createElement("a"), { href: url, target: "_blank", rel: "noopener" }),
+        street.sequences.size === 1 ? "Open on Mapillary" : `Sequence ${k + 1} on Mapillary`)));
+  } else text(streetBox, "Street level: none");
   text(detail.querySelector(".meta"), `${q.start.slice(0, 10)}, ${q.start.slice(11, 16)} to ${q.end.slice(11, 16)}`);
   text(detail.querySelector(".reason"), q.reason);
   (q.oam || []).forEach(o => {
