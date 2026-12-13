@@ -7,10 +7,11 @@ Builds a Hugging Face dataset of road surface damage chips from the drone labels
 ```
 just setup
 just run
-just publish ashmeera/roadsurfacenepal-drone
+just prepare-upload ashmeera/roadsurfacenepal
+just publish ashmeera/roadsurfacenepal
 ```
 
-`just run` writes the dataset to `output/hf`, readable with `datasets.load_from_disk`. `just publish` uploads it with a generated dataset card, creating the repository as private when it is new; it needs a Hugging Face login (`uv run hf auth login`).
+`just run` writes the dataset to `output/hf`, readable with `datasets.load_from_disk`. `just prepare-upload` writes `output/hub`: the dataset as Parquet files in `drone/`, the `drone` configuration of the repository, two figures in `figures/` (one sample per class, objects per class and split), and the dataset card `README.md`. `just publish` uploads `output/hub` with the `hf` command line tool, creating the repository as public when it is new and replacing the `drone` Parquet files already on the Hub; it needs a Hugging Face login (`uv run hf auth login`).
 
 To add labels, edit `../roadsurfacedamage_drone.geojson` and run again. Chips sit on a fixed grid in each orthophoto's UTM projection, so existing chips keep their names, and only new chips are downloaded; downloaded chips are kept in `cache/`.
 

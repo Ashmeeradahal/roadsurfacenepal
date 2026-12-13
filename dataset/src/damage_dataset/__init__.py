@@ -1,30 +1,44 @@
 import argparse
+import math
+import shutil
 from pathlib import Path
 
 import rasterio
 from datasets import DatasetDict, load_from_disk
-from huggingface_hub import DatasetCard
 
 from damage_dataset.build import build
-from damage_dataset.card import card_text
+from damage_dataset.card import CONFIG, COUNTS_FIGURE, SAMPLES_FIGURE, card_text
+from damage_dataset.figures import SAMPLES, draw_class_counts, draw_class_samples
 
 METRES_PER_PIXEL = 0.02
+# The default shard size of Dataset.push_to_hub.
+MAX_SHARD_BYTES = 500_000_000
 
 
-def publish(output: Path, repo_id: str) -> None:
+def prepare_upload(
+    output: Path, repo_id: str, samples: dict[str, tuple[str, int]] = SAMPLES
+) -> None:
+    """Write the Parquet shards, figures and card to upload into output/hub."""
     dataset = load_from_disk(str(output / "hf"))
     if not isinstance(dataset, DatasetDict):
         raise TypeError(
             f"{output / 'hf'} holds one split, expected a dataset with splits"
         )
-    dataset.push_to_hub(repo_id, private=True)
-    card = DatasetCard.load(repo_id)
-    card.data.license = "cc-by-4.0"
-    card.text = card_text(dataset)
-    card.push_to_hub(repo_id)
-    print(
-        f"published to https://huggingface.co/datasets/{repo_id}; a new repository is created private"
-    )
+    hub = output / "hub"
+    if hub.exists():
+        shutil.rmtree(hub)
+    (hub / CONFIG).mkdir(parents=True)
+    (hub / "figures").mkdir()
+    for split, data in dataset.items():
+        shards = math.ceil(data.data.nbytes / MAX_SHARD_BYTES)
+        for index in range(shards):
+            data.shard(shards, index, contiguous=True).to_parquet(
+                hub / CONFIG / f"{split}-{index:05d}-of-{shards:05d}.parquet"
+            )
+    draw_class_samples(dataset, samples, hub / SAMPLES_FIGURE)
+    draw_class_counts(dataset, hub / COUNTS_FIGURE)
+    (hub / "README.md").write_text(card_text(dataset, repo_id))
+    print(f"{hub} is ready for upload to {repo_id}")
 
 
 def main() -> None:
@@ -45,11 +59,12 @@ def main() -> None:
     build_command.add_argument(
         "--metres-per-pixel", type=float, default=METRES_PER_PIXEL
     )
-    publish_command = commands.add_parser(
-        "publish", help="upload the built dataset to Hugging Face"
+    prepare_command = commands.add_parser(
+        "prepare-upload",
+        help="write the Parquet shards, figures and card for Hugging Face",
     )
-    publish_command.add_argument(
-        "repo_id", help="for example ashmeera/roadsurfacenepal-drone"
+    prepare_command.add_argument(
+        "repo_id", help="for example ashmeera/roadsurfacenepal"
     )
     arguments = parser.parse_args()
     if arguments.command == "build":
@@ -64,4 +79,4 @@ def main() -> None:
                 arguments.metres_per_pixel,
             )
     else:
-        publish(arguments.output, arguments.repo_id)
+        prepare_upload(arguments.output, arguments.repo_id)

@@ -12,5 +12,8 @@ test:
 run:
     uv run damage-dataset build
 
+prepare-upload repo_id:
+    uv run damage-dataset prepare-upload {{repo_id}}
+
 publish repo_id:
-    uv run damage-dataset publish {{repo_id}}
+    uv run hf upload {{repo_id}} output/hub . --repo-type dataset --no-private --delete "drone/*"

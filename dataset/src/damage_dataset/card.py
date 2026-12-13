@@ -1,64 +1,293 @@
+import math
 from collections import Counter
 
 from datasets import DatasetDict
+from huggingface_hub import DatasetCardData
 
 from damage_dataset.grid import CHIP_PIXELS
 from damage_dataset.labels import CLASSES
 
+LABELS_REPOSITORY = "https://github.com/Ashmeeradahal/roadsurfacenepal"
+CLASS_DESCRIPTIONS = {
+    "pothole": "Hole or depression in the road surface",
+    "edgebreak": "Road surface broken away at the edge",
+    "other": "Cracks",
+}
+# The drone chips are one configuration of the repository; street-level imagery can be another.
+CONFIG = "drone"
+SAMPLES_FIGURE = f"figures/{CONFIG}_class_samples.png"
+COUNTS_FIGURE = f"figures/{CONFIG}_class_counts.png"
+EARTH_RADIUS_KM = 6371.0088
 
-def card_text(dataset: DatasetDict) -> str:
-    columns = ["producer", "licence", "item_title", "metres_per_pixel"]
-    rows = [row for split in dataset.values() for row in split.select_columns(columns)]
-    resolutions = {round(row["metres_per_pixel"] * 100, 2) for row in rows}
+
+def size_category(images: int) -> str:
+    for upper, label in [
+        (1_000, "n<1K"),
+        (10_000, "1K<n<10K"),
+        (100_000, "10K<n<100K"),
+    ]:
+        if images < upper:
+            return label
+    raise ValueError(f"{images:,} images is past the size categories the card knows")
+
+
+def metadata(dataset: DatasetDict, images: int) -> DatasetCardData:
+    return DatasetCardData(
+        license="cc-by-4.0",
+        pretty_name="Road surface damage in Nepal",
+        task_categories=["object-detection"],
+        tags=["nepal", "pothole", "road-damage", "uav"],
+        size_categories=[size_category(images)],
+        configs=[
+            {
+                "config_name": CONFIG,
+                "data_files": [
+                    {"split": str(split), "path": f"{CONFIG}/{split}-*.parquet"}
+                    for split in dataset
+                ],
+            }
+        ],
+    )
+
+
+def class_counts(dataset: DatasetDict) -> dict[str, Counter[str]]:
+    return {
+        str(split): Counter(
+            CLASSES[damage["category"]]
+            for objects in data["objects"]
+            for damage in objects
+        )
+        for split, data in dataset.items()
+    }
+
+
+def distance_km(
+    longitude_a: float, latitude_a: float, longitude_b: float, latitude_b: float
+) -> float:
+    """Great-circle distance on a sphere of the mean Earth radius."""
+    a = (
+        math.sin(math.radians(latitude_b - latitude_a) / 2) ** 2
+        + math.cos(math.radians(latitude_a))
+        * math.cos(math.radians(latitude_b))
+        * math.sin(math.radians(longitude_b - longitude_a) / 2) ** 2
+    )
+    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(a))
+
+
+def nearest_chips_km(dataset: DatasetDict, first: str, second: str) -> float:
+    centres = {
+        split: list(
+            zip(dataset[split]["longitude"], dataset[split]["latitude"], strict=True)
+        )
+        for split in (first, second)
+    }
+    return min(distance_km(*a, *b) for a in centres[first] for b in centres[second])
+
+
+def single_resolution_centimetres(dataset: DatasetDict) -> float:
+    resolutions = {
+        round(value * 100, 2)
+        for data in dataset.values()
+        for value in data["metres_per_pixel"]
+    }
     if len(resolutions) != 1:
         raise ValueError(f"chips mix resolutions {sorted(resolutions)} cm per pixel")
     (centimetres,) = resolutions
+    return centimetres
+
+
+def orthophoto_sources(dataset: DatasetDict) -> list[tuple[str, str, str]]:
     sources = sorted(
-        {(row["item_title"], row["producer"], row["licence"]) for row in rows}
+        {
+            source
+            for data in dataset.values()
+            for source in zip(
+                data["item_title"], data["producer"], data["licence"], strict=True
+            )
+        }
     )
     licences = sorted({licence for _, _, licence in sources})
     if licences != ["CC-BY-4.0"]:
         raise ValueError(
             f"orthophoto licences {licences} differ from the CC-BY-4.0 the card states"
         )
-    counts = {
-        split: Counter(
-            damage["category"] for objects in data["objects"] for damage in objects
+    return sources
+
+
+def places(dataset: DatasetDict) -> str:
+    chips_per_place = Counter(
+        place
+        for data in dataset.values()
+        for place in zip(
+            data["municipality"], data["district"], data["province"], strict=True
         )
-        for split, data in dataset.items()
-    }
-    count_lines = "\n".join(
-        f"| {split} | {data.num_rows} | "
-        + " | ".join(str(counts[split][index]) for index in range(len(CLASSES)))
-        + " |"
-        for split, data in dataset.items()
     )
-    source_lines = "\n".join(
-        f"- {title}, by {producer}, {licence}" for title, producer, licence in sources
+    return "; ".join(
+        f"{municipality} ({district}, {province})"
+        for (municipality, district, province), _ in chips_per_place.most_common()
     )
-    return f"""# Road surface damage in Nepal, drone chips
 
-Road surface damage labelled on drone orthophotos in Nepal, cut into chips of {CHIP_PIXELS} x {CHIP_PIXELS} pixels at {centimetres:g} cm per pixel. Classes: {", ".join(CLASSES)}.
 
-## Contents
-
-| Split | Chips | {" | ".join(CLASSES)} |
-|---|---|{"---|" * len(CLASSES)}
-{count_lines}
-
-Each row is one chip with its location (site, province, district, municipality, chip centre), the orthophoto it was cut from, and its objects. `bbox` is `[x, y, width, height]` in pixels from the top-left corner; `obb` gives the four corners of the rotated box as `x1, y1, ..., x4, y4` in pixels; `sources` says whether the label was drawn by hand or with EdgeTAM. For an object clipped at the chip edge, both boxes describe the part inside the chip; rotated box corners can lie outside the image, mostly for clipped objects.
-
-Labels cut at the edges of the labelling tiles are joined into one object. An object cut by a chip edge is clipped to the chip and kept when at least half of it, or at least 1 m of it, lies inside. Chips are cut on a 20.48 m grid in the orthophoto's UTM zone. A chip that would show damage labelled on another, overlapping orthophoto is left out. Chips are assigned to splits by site, and orthophotos whose footprints overlap share a split.
-
-## Imagery
-
-Orthophotos from OpenAerialMap:
-
-{source_lines}
-
-Province, district and municipality names come from the Nepal administrative boundaries of the Survey Department of Nepal, published by OCHA on the Humanitarian Data Exchange (https://data.humdata.org/dataset/cod-ab-npl, CC BY-IGO).
-
-## Licence
-
-The labels and chips are shared under CC BY 4.0. Credit the orthophoto producers listed above when using the chips.
-"""
+def card_text(dataset: DatasetDict, repo_id: str) -> str:
+    centimetres = single_resolution_centimetres(dataset)
+    sources = orthophoto_sources(dataset)
+    counts = class_counts(dataset)
+    totals = sum(counts.values(), Counter())
+    splits = [str(split) for split in dataset]
+    images = sum(data.num_rows for data in dataset.values())
+    chip_metres = CHIP_PIXELS * centimetres / 100
+    split_images = ", ".join(f"{split} {dataset[split].num_rows:,}" for split in splits)
+    lines = [
+        "---",
+        metadata(dataset, images).to_yaml(),
+        "---",
+        "",
+        "# Road surface damage in Nepal",
+        "",
+        (
+            "Road surface damage labelled on roads in Nepal. The `drone` configuration holds "
+            "chips of drone orthophotos, "
+            f"{CHIP_PIXELS} x {CHIP_PIXELS} pixels each, with one box per damage object in each chip."
+        ),
+        "",
+        f"Labels and build code: <{LABELS_REPOSITORY}>. Imagery: OpenAerialMap, listed under Imagery below.",
+        "",
+        f"## {CONFIG}",
+        "",
+        "| | |",
+        "|---|---|",
+        "| View | Aerial, drone orthophotos, nadir |",
+        f"| Place | {places(dataset)} |",
+        (
+            f"| Capture | Orthophotos resampled to {centimetres:g} cm per pixel and cut on a "
+            f"{chip_metres:g} m grid in each orthophoto's UTM zone |"
+        ),
+        f"| Image size | {CHIP_PIXELS} x {CHIP_PIXELS} pixels |",
+        f"| Images | {images:,} ({split_images}) |",
+        f"| Boxes | {sum(totals.values()):,} |",
+        "| Format | Parquet with Hugging Face `datasets` features |",
+        "",
+        f"![One example per class]({SAMPLES_FIGURE})",
+        "",
+        f"![Boxes per class and split]({COUNTS_FIGURE})",
+        "",
+        "| Number | Class | Meaning | "
+        + " | ".join(split.capitalize() for split in splits)
+        + " | Total |",
+        "|---|---|---|" + "---|" * len(splits) + "---|",
+        *[
+            f"| {number} | {name} | {CLASS_DESCRIPTIONS[name]} | "
+            + " | ".join(f"{counts[split][name]:,}" for split in splits)
+            + f" | {totals[name]:,} |"
+            for number, name in enumerate(CLASSES)
+        ],
+        "",
+        "## Usage",
+        "",
+        "```python",
+        "from datasets import load_dataset",
+        "",
+        f'dataset = load_dataset("{repo_id}", "{CONFIG}")',
+        'chip = dataset["train"][0]',
+        "```",
+        "",
+        'Each row is one chip. `chip["image"]` is a PIL image and `chip["objects"]` holds its boxes.',
+        "",
+        "| Column | Content |",
+        "|---|---|",
+        "| `image` | The chip |",
+        "| `chip_id` | Orthophoto id, grid column and grid row |",
+        "| `view` | `drone` |",
+        "| `item_id`, `item_title`, `producer`, `licence` | The OpenAerialMap orthophoto |",
+        "| `site`, `province`, `district`, `municipality`, `longitude`, `latitude` | Location of the chip centre |",
+        "| `metres_per_pixel`, `crs`, `bounds` | Chip footprint in the UTM projection the orthophoto is gridded in |",
+        (
+            "| `objects` | Per object: `bbox` as `[x, y, width, height]` in pixels from the "
+            "top-left corner, `obb` as the four corners of the rotated box "
+            "`x1, y1, ..., x4, y4` in pixels, `category`, and `sources` (drawn by hand or "
+            "with EdgeTAM) |"
+        ),
+        "",
+        "## How the chips are made",
+        "",
+        "- Labels cut at the edges of the labelling tiles are joined into one object.",
+        (
+            f"- Each orthophoto is divided into {chip_metres:g} m cells in its UTM zone, and "
+            "every cell an object touches becomes a chip. Orthophotos stored in Web Mercator "
+            "are warped to their UTM zone. Chips are resampled with cubic interpolation."
+        ),
+        (
+            "- An object cut by a chip edge is clipped to each chip and kept there when at least "
+            "half of it, or at least 1 m of it, lies inside, so one object can have a box in "
+            "several chips. Its boxes describe the part inside, so rotated box corners can lie "
+            "outside the image, mostly for clipped objects."
+        ),
+        (
+            "- A chip that would show damage labelled on another, overlapping orthophoto is "
+            "left out, since that damage would be unlabelled in the chip."
+        ),
+        "",
+        "## Split",
+        "",
+        (
+            "Chips are assigned to splits by site, and orthophotos whose footprints overlap "
+            "share a split. Sites per split:"
+        ),
+        "",
+        *[
+            f"- {split}: {'; '.join(sorted(set(data['site'])))}"
+            for split, data in dataset.items()
+        ],
+        "",
+        "## Limitations",
+        "",
+        "- The chips come from a few roads in the municipalities listed under Place above.",
+        (
+            f"- Classes are unbalanced: {totals['other']:,} of {sum(totals.values()):,} "
+            "boxes are `other`."
+        ),
+        "- Damage is labelled on the orthophotos, so damage hidden by shadow or trees is missing.",
+        (
+            "- The nearest validation and test chips lie "
+            f"{nearest_chips_km(dataset, 'validation', 'test'):.1f} km apart, so validation "
+            "and test scores are not fully independent."
+        ),
+        "",
+        "## Imagery",
+        "",
+        "Orthophotos from OpenAerialMap:",
+        "",
+        *[
+            f"- {title}, by {producer}, {licence}"
+            for title, producer, licence in sources
+        ],
+        "",
+        (
+            "Province, district and municipality names come from the Nepal administrative "
+            "boundaries of the Survey Department of Nepal, published by OCHA on the "
+            "Humanitarian Data Exchange (<https://data.humdata.org/dataset/cod-ab-npl>, "
+            "CC BY-IGO)."
+        ),
+        "",
+        "## Licence",
+        "",
+        (
+            "Shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The "
+            "labels and chips are provided as they are, with no warranty. Credit the "
+            "orthophoto producers listed above and cite the dataset below when using it."
+        ),
+        "",
+        "## Citation",
+        "",
+        "```bibtex",
+        "@misc{dahal_2026_roadsurfacenepal,",
+        "  title = {Road surface damage in Nepal},",
+        "  author = {Dahal, Ashmeera},",
+        "  year = {2026},",
+        "  publisher = {Hugging Face},",
+        f"  url = {{https://huggingface.co/datasets/{repo_id}}}",
+        "}",
+        "```",
+        "",
+    ]
+    return "\n".join(lines)
