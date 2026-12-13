@@ -1,0 +1,16 @@
+site,split
+Baglung (Baglung-4),test
+Beni (Beni-5),train
+Bhimpokhari (Kanthekhola-2),train
+NH03 Kanthekhola,train
+Pala/Sigana (Kanthekhola-1),train
+"Pala/Sigana (Kanthekhola-1), part 1",train
+"Dobilla, UAV, Orthophoto",train
+"Chauthe, Drone orthophoto",train
+"Pokhara Baglung Highway, Drone Orthophoto, October 2026",train
+Kirtipur Rooftop Tanks,train
+Suryabinayak ward 1 and 2,train
+Suryabinayak ward 10,train
+"Kudule (Baglung-4), part 1",validation
+"Kudule (Baglung-4), part 2",validation
+Bihukot (Kanthekhola-5),test

@@ -1,0 +1,16 @@
+setup:
+    uv sync
+
+lint:
+    uv run ruff check --fix .
+    uv run ruff format .
+    uv run ty check
+
+test:
+    uv run pytest
+
+run:
+    uv run damage-dataset build
+
+publish repo_id:
+    uv run damage-dataset publish {{repo_id}}

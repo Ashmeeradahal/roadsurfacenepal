@@ -1,0 +1,162 @@
+from pathlib import Path
+
+import numpy
+import pytest
+import rasterio
+from datasets import Dataset
+from PIL import Image
+from rasterio.transform import from_origin
+from rasterio.warp import transform_bounds, transform_geom
+from shapely.geometry import box, mapping, shape
+from shapely.geometry.base import BaseGeometry
+
+from damage_dataset.build import (
+    FEATURES,
+    chips_of_orthophoto,
+    labelled_on_other_orthophotos,
+    records_of,
+)
+from damage_dataset.dissolve import DamageObject
+from damage_dataset.imagery import Item, Orthophoto, choose_orthophoto
+
+# A 100 x 100 pixel orthophoto at 1 cm in UTM 44N, west edge at 500000 m, north edge at 3100001 m.
+WEST, NORTH, RESOLUTION = 500000.0, 3100001.0, 0.01
+UTM = "EPSG:32644"
+
+
+def write_raster(
+    path: Path, crs: str, west: float, north: float, resolution: float, has_data: bool
+) -> None:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=100,
+        height=100,
+        count=3,
+        dtype="uint8",
+        crs=crs,
+        transform=from_origin(west, north, resolution, resolution),
+    ) as raster:
+        raster.write(numpy.full((3, 100, 100), 200, dtype="uint8"))
+        raster.write_mask(numpy.full((100, 100), 255 if has_data else 0, dtype="uint8"))
+
+
+def orthophoto_from(path: Path, name: str) -> Orthophoto:
+    with rasterio.open(path) as raster:
+        footprint = box(*transform_bounds(raster.crs, "EPSG:4326", *raster.bounds))
+    return Orthophoto(Item(name, name, str(path), "CC-BY-4.0", "someone", footprint))
+
+
+def orthophoto(tmp_path: Path, name: str, has_data: bool = True) -> Orthophoto:
+    path = tmp_path / f"{name}.tif"
+    write_raster(path, UTM, WEST, NORTH, RESOLUTION, has_data)
+    return orthophoto_from(path, name)
+
+
+def in_degrees(geometry: BaseGeometry) -> BaseGeometry:
+    return shape(transform_geom(UTM, "EPSG:4326", mapping(geometry)))
+
+
+LABEL = box(WEST + 0.4, NORTH - 0.6, WEST + 0.6, NORTH - 0.4)
+
+
+def damage_at(geometry: BaseGeometry, item_id: str) -> DamageObject:
+    return DamageObject(
+        "edgebreak", in_degrees(geometry), (item_id,), ("drawn by hand",)
+    )
+
+
+def test_first_orthophoto_with_imagery_under_the_label_is_chosen(
+    tmp_path: Path,
+) -> None:
+    empty, full = orthophoto(tmp_path, "empty", False), orthophoto(tmp_path, "full")
+    assert choose_orthophoto(in_degrees(LABEL), [empty, full]) is full
+
+
+def test_label_without_imagery_in_any_orthophoto_raises(tmp_path: Path) -> None:
+    empty = orthophoto(tmp_path, "empty", False)
+    with pytest.raises(ValueError, match="lacks imagery"):
+        choose_orthophoto(in_degrees(LABEL), [empty])
+
+
+def test_chip_is_warped_to_the_requested_size_and_black_outside_the_orthophoto(
+    tmp_path: Path,
+) -> None:
+    full = orthophoto(tmp_path, "full")
+    pixels = full.read_chip((WEST, NORTH - 2.0, WEST + 2.0, NORTH), 50)
+    assert pixels.shape == (50, 50, 3)
+    assert pixels[5, 5].tolist() == [200, 200, 200]
+    assert pixels[45, 45].tolist() == [0, 0, 0]
+
+
+def test_web_mercator_orthophoto_is_gridded_and_read_in_its_utm_zone(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "mercator.tif"
+    # About 83.5 E, 28.2 N, where one Web Mercator unit is about 0.88 ground metres.
+    write_raster(path, "EPSG:3857", 9295150.0, 3275500.0, 0.02, True)
+    mercator = orthophoto_from(path, "mercator")
+    assert mercator.grid_crs.to_epsg() == 32644
+    centre = mercator.to_grid_crs(mercator.item.footprint.centroid)
+    pixels = mercator.read_chip(
+        (centre.x - 0.2, centre.y - 0.2, centre.x + 0.2, centre.y + 0.2), 20
+    )
+    assert pixels[10, 10].tolist() == [200, 200, 200]
+
+
+def test_object_across_a_cell_edge_gives_one_chip_on_each_side(tmp_path: Path) -> None:
+    full = orthophoto(tmp_path, "full")
+    edge = 20.48 * (WEST // 20.48 + 1)
+    geometry = box(edge - 0.5, NORTH - 0.6, edge + 0.5, NORTH - 0.4)
+    damage = damage_at(geometry, "full")
+    chips = chips_of_orthophoto(full, [(damage, geometry)], [], metres_per_pixel=0.02)
+    column, row = int(WEST // 20.48), int((NORTH - 0.6) // 20.48)
+    assert [chip.id for chip in chips] == [
+        f"full_{column}_{row}",
+        f"full_{column + 1}_{row}",
+    ]
+    assert [chip.objects[0].bbox[2] for chip in chips] == pytest.approx([25.0, 25.0])
+
+
+def test_chip_showing_damage_labelled_on_an_overlapping_orthophoto_is_left_out(
+    tmp_path: Path,
+) -> None:
+    first = orthophoto(tmp_path, "first")
+    other_label = LABEL.buffer(0.1)
+    placed = {
+        "first": [(damage_at(LABEL, "first"), LABEL)],
+        "second": [(damage_at(other_label, "second"), other_label)],
+    }
+    elsewhere = labelled_on_other_orthophotos(first, placed)
+    assert len(elsewhere) == 1
+    assert (
+        chips_of_orthophoto(first, placed["first"], elsewhere, metres_per_pixel=0.02)
+        == []
+    )
+
+
+def test_record_encodes_class_names_and_the_chip_image(tmp_path: Path) -> None:
+    image_path = tmp_path / "chip.png"
+    Image.new("RGB", (1024, 1024)).save(image_path)
+    record = {name: None for name in FEATURES} | {
+        "image": image_path,
+        "bounds": [0.0, 0.0, 20.48, 20.48],
+        "objects": [
+            {
+                "bbox": [1.0, 2.0, 3.0, 4.0],
+                "category": "edgebreak",
+                "obb": [0.0] * 8,
+                "sources": ["EdgeTAM"],
+            }
+        ],
+    }
+    dataset = Dataset.from_generator(
+        records_of,
+        features=FEATURES,
+        gen_kwargs={"records": [record]},
+        cache_dir=str(tmp_path / "arrow"),
+    )
+    row = dataset[0]
+    assert row["objects"][0]["category"] == 1
+    assert row["image"].size == (1024, 1024)
