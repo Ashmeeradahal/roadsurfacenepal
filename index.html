@@ -133,6 +133,7 @@ body.compare .mapwrap, body.compare .streetview { flex: 1 1 0; }
 .facts dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
 .chip { font: 12px ui-monospace, "IBM Plex Mono", monospace; background: var(--hover); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; overflow-wrap: anywhere; }
 .leaflet-div-icon { background: none; border: 0; }
+#map .camera { cursor: move; }
 @media (max-width: 760px) {
   .page { padding: 16px; height: auto; display: block; }
   h1 { font-size: 19px; text-wrap: balance; }
@@ -215,7 +216,6 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
 }).addTo(map);
 // Published orthophotos sit above the greyed base map and below the flight points.
 map.createPane("oam", map.getPane("rotatePane")).style.zIndex = 250;
-map.createPane("others", map.getPane("rotatePane")).style.zIndex = 390;
 let layer = L.layerGroup().addTo(map);
 let allPoints = [];
 // The map resizes with the table column and with compare mode: refit after each resize.
@@ -359,7 +359,7 @@ Promise.all(["data.json", "roadsurfacedamage_drone.geojson", "streetlevel.geojso
   let settling;
   table.on("rowSelectionChanged", () => {
     clearTimeout(settling);
-    settling = setTimeout(() => { const data = table.getSelectedData(); data.length ? showFlight(data[0]) : overview(table.getRows("active")); });
+    settling = setTimeout(() => { if (streetViewer) closeStreetView(); const data = table.getSelectedData(); data.length ? showFlight(data[0]) : overview(table.getRows("active")); });
   });
   table.on("dataFiltered", (filters, rows) => {
     const open = table.getSelectedData()[0];
@@ -375,7 +375,8 @@ Promise.all(["data.json", "roadsurfacedamage_drone.geojson", "streetlevel.geojso
 });
 
 const damageCount = new Map(); // flight number to { class: count }
-map.createPane("damage", map.getPane("rotatePane")).style.zIndex = 450;
+// A pane's canvas covers the whole map, so labels and street dots let the mouse through to the flights below.
+Object.assign(map.createPane("damage", map.getPane("rotatePane")).style, { zIndex: 450, pointerEvents: "none" });
 const damageLayers = new Map(); // flight number to its labels as { dots, boxes }
 let damageFlight = null; // the open flight, or null in the overview
 
@@ -403,7 +404,7 @@ function drawDamage(fc) {
 function showDamage() {
   const on = $("show-damage").checked, zoomedIn = map.getZoom() >= BOX_ZOOM;
   damageLayers.forEach((g, f) => {
-    const shown = on && (damageFlight === null || f === damageFlight || streetViewFlights.has(f));
+    const shown = on && (streetViewer ? streetViewFlights.has(f) : damageFlight === null || f === damageFlight);
     [[g.dots, shown && !zoomedIn], [g.boxes, shown && zoomedIn]].forEach(([layer, show]) => show ? layer.addTo(map) : layer.remove());
   });
   showLegend();
@@ -419,10 +420,34 @@ function showLegend() {
 }
 
 const streetByFlight = new Map(); // flight number to { images, sequences: sequence id to first image link }
-map.createPane("street", map.getPane("rotatePane")).style.zIndex = 440;
+Object.assign(map.createPane("street", map.getPane("rotatePane")).style, { zIndex: 440, pointerEvents: "none" });
 const streetLayer = L.layerGroup();
-// Clicks within 10 px of a dot open it, as the dots are drawn small.
-const streetRenderer = L.canvas({ pane: "street", tolerance: 10 });
+const STREET_REACH = 13; // pixels from a dot's centre that still count as on it, as the dots are drawn small
+const streetTip = L.tooltip({ direction: "top", offset: [0, -6] });
+
+// The street-level image closest to a point of the map container, or null when the dots are hidden or out of reach.
+function nearestStreetImage(point) {
+  if (!map.hasLayer(streetLayer)) return null;
+  let nearest = null, shortest = STREET_REACH;
+  streetById.forEach(image => {
+    const distance = map.latLngToContainerPoint(image.latlng).distanceTo(point);
+    if (distance <= shortest) { nearest = image; shortest = distance; }
+  });
+  return nearest;
+}
+
+map.on("click", event => {
+  // Leaflet reports a small circle's centre as the click position, so the pointer is read from the browser event.
+  const image = nearestStreetImage(map.mouseEventToContainerPoint(event.originalEvent));
+  if (image) openStreetView(image.image_id);
+});
+map.on("mousemove", event => {
+  const image = nearestStreetImage(event.containerPoint);
+  map.getContainer().style.cursor = image ? "pointer" : "";
+  if (!image) { streetTip.remove(); return; }
+  streetTip.setLatLng(image.latlng).setContent(image.flights.length ? `Street-level image, flight ${image.flights.join(", ")}` : "Street-level image, outside drone flights").addTo(map);
+});
+map.on("mouseout", () => streetTip.remove());
 
 // Every Mapillary image as a dot; images inside a drone footprint are counted against that flight.
 function drawStreet(fc) {
@@ -430,9 +455,7 @@ function drawStreet(fc) {
   fc.features.forEach(ft => {
     const { sequence_id, url, flights } = ft.properties;
     const [lng, lat] = ft.geometry.coordinates;
-    L.circleMarker([lat, lng], { pane: "street", renderer: streetRenderer, radius: 3, color: "#ffffff", weight: 1, fillColor: color, fillOpacity: flights.length ? 1 : 0.45 })
-      .bindTooltip(flights.length ? `Street-level image, flight ${flights.join(", ")}` : "Street-level image, outside drone flights")
-      .on("click", () => openStreetView(ft.properties.image_id))
+    L.circleMarker([lat, lng], { pane: "street", interactive: false, radius: 3, color: "#ffffff", weight: 1, fillColor: color, fillOpacity: flights.length ? 1 : 0.45 })
       .addTo(streetLayer);
     streetById.set(ft.properties.image_id, { ...ft.properties, latlng: [lat, lng] });
     flights.forEach(f => {
@@ -446,16 +469,19 @@ function drawStreet(fc) {
   $("show-street").onchange = () => {
     const on = $("show-street").checked;
     on ? streetLayer.addTo(map) : streetLayer.remove();
+    streetTip.remove();
     map.attributionControl[on ? "addAttribution" : "removeAttribution"](credit);
     showLegend();
   };
 }
 
 const streetById = new Map(); // image id to its properties in streetlevel.geojson
-let streetViewFlights = new Set(); // flights covering the image open in the viewer
+let streetViewFlights = new Set(); // flights whose orthophoto and labels are shown with the open image
+let comparedFlight = null; // the flight that orthophoto was chosen for
+let cameraShift = [0, 0]; // degrees of latitude and longitude the user dragged the camera by
 let streetViewer = null;
 const streetOrthophotos = L.layerGroup().addTo(map);
-const camera = L.marker([0, 0], { interactive: false, icon: L.divIcon({ className: "camera", iconSize: [44, 44], iconAnchor: [22, 22],
+const camera = L.marker([0, 0], { draggable: true, title: "Drag to where the photo was taken; the next photos move by the same amount", icon: L.divIcon({ className: "camera", iconSize: [44, 44], iconAnchor: [22, 22],
   html: '<svg viewBox="-22 -22 44 44" width="44" height="44"><path d="M0 0 L-12 -20 A23 23 0 0 1 12 -20 Z" fill="#0284c7" fill-opacity=".35" stroke="#0284c7"/><circle r="6" fill="#0284c7" stroke="#fff" stroke-width="2"/></svg>' }) });
 let cameraHeading = 0;
 // leaflet-rotate turns the map clockwise by its bearing, so a heading shows on screen at heading plus bearing.
@@ -466,17 +492,38 @@ function pointCamera(heading) {
   drawCamera();
 }
 map.on("rotate", () => { if (map.hasLayer(camera)) drawCamera(); });
+camera.on("dragend", () => {
+  const { lat, lng } = camera.getLatLng(), [imageLat, imageLng] = camera.imagePosition;
+  cameraShift = [lat - imageLat, lng - imageLng];
+});
 $("align").onchange = () => { map.setBearing($("align").checked ? -cameraHeading : 0); };
 
-// Open a street-level image in compare mode; the map follows the viewer over the orthophotos and labels of the covering flights.
+// Put the camera at a street-level image's recorded position, moved by the user's shift.
+function placeCamera(lat, lng) {
+  camera.imagePosition = [lat, lng];
+  camera.setLatLng([lat + cameraShift[0], lng + cameraShift[1]]);
+}
+
+// Overlapping orthophotos can lie metres apart, so one flight is compared at a time:
+// the selected one, else the one already shown, else the nearest, labelled flights first.
+function chooseComparedFlight(covering, latlng) {
+  const distance = q => Math.min(...allPoints.filter(p => p.k === "m" && p.f === Number(q.flight)).map(p => map.distance([p.la, p.lo], latlng)));
+  return covering.find(q => Number(q.flight) === damageFlight) || covering.find(q => q === comparedFlight)
+    || covering.map(q => [q, distance(q)]).sort(([a, near], [b, far]) => Boolean(b.damage) - Boolean(a.damage) || near - far)[0][0];
+}
+
+// Open a street-level image in compare mode; the map follows the viewer over the orthophoto and labels of one covering flight.
 function openStreetView(imageId) {
   if (!MAPILLARY_VIEWER_TOKEN) throw new Error("MAPILLARY_VIEWER_TOKEN is empty");
   if (streetViewer) closeStreetView();
+  else { comparedFlight = null; cameraShift = [0, 0]; }
   const start = streetById.get(imageId);
   $("streetview").hidden = false;
   document.body.classList.add("compare");
   $("show-damage").checked = true;
-  camera.setLatLng(start.latlng).addTo(map);
+  orthophotos.remove();
+  placeCamera(...start.latlng);
+  camera.addTo(map);
   pointCamera(start.compass_angle);
   streetViewer = new mapillary.Viewer({ accessToken: MAPILLARY_VIEWER_TOKEN, container: "mly", imageId, component: { cover: false } });
   streetViewer.on("image", event => followStreetImage(event.image));
@@ -484,17 +531,30 @@ function openStreetView(imageId) {
 }
 
 function followStreetImage(image) {
+  // A drag still under way belongs to the previous image, so it is dropped.
+  camera.dragging.disable();
+  camera.dragging.enable();
   const { lat, lng } = image.lngLat;
   const known = streetById.get(image.id);
-  streetViewFlights = new Set(known ? known.flights : []);
-  text($("streetview-title"), known && known.flights.length ? `Street level, flight ${known.flights.join(", ")}` : "Street level, outside drone flights");
+  const covering = everyFlight.filter(q => known && known.flights.includes(Number(q.flight)) && (q.oam || []).length);
+  const orthophotoOf = q => q.oam.map(o => o.id).join();
+  let shown = [];
+  if (covering.length) {
+    const chosen = chooseComparedFlight(covering, [lat, lng]);
+    if (comparedFlight && orthophotoOf(chosen) !== orthophotoOf(comparedFlight)) cameraShift = [0, 0];
+    comparedFlight = chosen;
+    shown = covering.filter(q => orthophotoOf(q) === orthophotoOf(chosen));
+  }
+  streetViewFlights = new Set(shown.map(q => Number(q.flight)));
+  const named = shown.length ? [...streetViewFlights] : known ? known.flights : [];
+  text($("streetview-title"), named.length ? `Street level, flight ${named.join(", ")}` : "Street level, outside drone flights");
   $("streetview-link").href = known ? known.url : `https://www.mapillary.com/app/?pKey=${image.id}&focus=photo`;
   streetOrthophotos.clearLayers();
-  drawOrthophotos(everyFlight.filter(q => streetViewFlights.has(Number(q.flight))), streetOrthophotos);
-  camera.setLatLng([lat, lng]);
+  drawOrthophotos(shown, streetOrthophotos);
+  placeCamera(lat, lng);
   pointCamera(image.computedCompassAngle);
   fitted = null;
-  map.setView([lat, lng], Math.max(map.getZoom(), BOX_ZOOM));
+  map.setView(camera.getLatLng(), Math.max(map.getZoom(), BOX_ZOOM));
   showDamage();
 }
 
@@ -507,7 +567,9 @@ function closeStreetView() {
   camera.remove();
   map.setBearing(0);
   streetOrthophotos.clearLayers();
+  orthophotos.addTo(map);
   streetViewFlights = new Set();
+  drawn = null; // the next flight picked redraws its site, which moves the map there
   showDamage();
 }
 $("streetview-close").onclick = closeStreetView;
@@ -532,7 +594,7 @@ function drawOverview(qs, select) {
 }
 
 // One flight as a status-coloured track with its number; returns the track points.
-function drawTrack(q, target, select, pane = "overlayPane") {
+function drawTrack(q, target, select) {
   const f = Number(q.flight);
   const shots = allPoints.filter(p => p.s === q.site.site && p.f === f);
   const mapping = shots.filter(p => p.k === "m");
@@ -540,7 +602,7 @@ function drawTrack(q, target, select, pane = "overlayPane") {
   if (!track.length) return track;
   const color = statusColor(q.status);
   const tip = `Flight ${f}, ${q.label}: ${q.status}`;
-  L.polyline(track, { color, weight: 4, opacity: 0.8, pane }).bindTooltip(tip).on("click", () => select(f)).addTo(target);
+  L.polyline(track, { color, weight: 4, opacity: 0.8 }).bindTooltip(tip).on("click", event => { if (!nearestStreetImage(event.containerPoint)) select(f); }).addTo(target);
   L.marker(track[0], { icon: L.divIcon({ html: `<span class="num ${q.status}">${f}</span>`, iconSize: [30, 20], iconAnchor: [15, 26] }), riseOnHover: true })
     .bindTooltip(tip).on("click", () => select(f)).addTo(target);
   return track;
@@ -549,13 +611,15 @@ function drawTrack(q, target, select, pane = "overlayPane") {
 let orthophotos = L.layerGroup().addTo(map);
 
 // Published orthophotos of the given flights: every filtered flight in the overview, one when selected.
+// Later layers draw on top, so where flights overlap the one with the most labels is seen under them.
 function drawOrthophotos(qs, target = null) {
   if (!target) {
     map.removeLayer(orthophotos);
     orthophotos = L.layerGroup().addTo(map);
     target = orthophotos;
   }
-  new Set(qs.flatMap(q => (q.oam || []).map(o => o.id))).forEach(id =>
+  const byLabels = [...qs].sort((a, b) => a.damage - b.damage);
+  new Set(byLabels.flatMap(q => (q.oam || []).map(o => o.id))).forEach(id =>
     L.tileLayer(OAM_TILES(id), { pane: "oam", maxZoom: 22, attribution: '<a href="https://openaerialmap.org">OpenAerialMap</a>' }).addTo(target));
 }
 
@@ -569,7 +633,7 @@ function drawOthers(q) {
   others = L.layerGroup().addTo(map);
   $("others").hidden = !q;
   if (!q || !$("show-others").checked) return;
-  everyFlight.filter(o => o.site !== q.site).forEach(o => drawTrack(o, others, selectFlight, "others"));
+  everyFlight.filter(o => o.site !== q.site).forEach(o => drawTrack(o, others, selectFlight));
 }
 
 let drawn = null;
