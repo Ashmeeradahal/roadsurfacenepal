@@ -6,7 +6,7 @@ A static map and table of the road surface damage drone flights in Nepal, publis
 
 - `data.json`: flight quality checks, photo positions and each flight's OpenAerialMap orthophoto, which has to be the one its labels were drawn on.
 - `data.geojson`: flight footprints.
-- `roadsurfacedamage_drone.geojson`: road damage labels.
+- `roadsurfacedamage_drone.geojson`: road damage labels. The `flight` property holds the number of the flight whose orthophoto a label was drawn on, and is null for labels on orthophotos outside these flights.
 - `streetlevel.geojson`: Mapillary street-level images, each tagged with the flights whose footprint covers it. The `streetlevel` folder builds this file; see its README.
 
 The `dataset` folder builds a Hugging Face dataset of image chips from the drone labels; see its README.
