@@ -6,390 +6,357 @@
   <title>Road Surface Damage Drone Flights, Nepal</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315803d'/%3E%3Cpath d='M11 29 15 3h2l4 26' fill='none' stroke='white' stroke-width='2.5'/%3E%3Cpath d='M16 8v3m0 5v3m0 5v3' stroke='white' stroke-width='1.6'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.7.1/dist/css/tabulator.min.css">
   <link rel="stylesheet" href="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
   <style>
 :root {
-  --bg: #ffffff; --card: #ffffff; --ink: #18181b; --muted: #71717a; --line: #e7e5e4; --hover: #f4f4f2;
-  --good: #15803d; --good-bg: #ecfdf3; --warn: #b45309; --warn-bg: #fff7ed; --poor: #dc2626; --poor-bg: #fef2f2; --aside: #9ca3af; --street: #0284c7;
+  --bg: #f5f5f3; --card: #ffffff; --ink: #18181b; --muted: #6b6b73; --line: #e4e3df; --hover: #f0f0ed;
+  --flight: #15803d; --flight-bg: #ecfdf3; --street: #0284c7;
   font: 14px/1.5 "IBM Plex Sans", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); }
-.page { max-width: 1680px; margin: 0 auto; padding: 24px; height: 100vh; display: flex; flex-direction: column; }
-h1 { font-size: 22px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
-.period { font-size: 14px; font-weight: 400; color: var(--muted); margin-left: 8px; letter-spacing: 0; }
-.nowrap { white-space: nowrap; }
-.place { font-size: .85em; font-weight: 500; color: var(--muted); }
-footer { padding-top: 10px; font-size: 12px; color: var(--muted); text-align: center; }
-h2 { font-size: 18px; font-weight: 600; margin: 0; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
-main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: stretch; flex: 1; min-height: 0; }
-.left { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; }
-#flights { flex: 1 1 0; min-height: 0; }
-.right { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-section { display: grid; gap: 14px; min-width: 0; }
+[hidden] { display: none !important; }
+.page { max-width: 1800px; height: 100vh; margin: 0 auto; padding: 14px 18px 8px; display: flex; flex-direction: column; gap: 12px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.button:hover { background: var(--hover); }
+.button.primary { color: #fff; background: var(--street); border-color: var(--street); font-weight: 500; }
+.button.primary:hover { background: #0369a1; }
+.button.small { font-size: 12px; padding: 3px 11px; }
 
-#summary { display: grid; gap: 12px; }
-.titlerow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.headrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 14px 0 22px; }
-.downloads { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
-.download { font: inherit; cursor: pointer; font-size: 13px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; text-decoration: none; }
-.download:hover { background: var(--hover); }
-.stats { display: flex; flex-wrap: wrap; gap: 12px; }
-.stat { padding: 12px 16px; min-width: 170px; }
-.stat b { display: block; font-size: 24px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.stat span { color: var(--muted); font-size: 12.5px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+h1 .place { color: var(--muted); font-weight: 500; }
+.period { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+.figures { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0; }
+.figures div { display: flex; flex-direction: column; }
+.figures dd { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.figures dt { font-size: 12px; color: var(--muted); }
+.data { margin-left: auto; position: relative; }
+.data summary { list-style: none; }
+.data summary::-webkit-details-marker { display: none; }
+.data .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 1000; width: 300px; padding: 6px; display: grid; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.12); }
+.data .menu a, .data .menu button { display: block; font: inherit; text-align: left; color: var(--ink); background: none; border: 0; border-radius: 8px; padding: 8px 10px; cursor: pointer; text-decoration: none; }
+.data .menu a:hover, .data .menu button:hover { background: var(--hover); }
+.data .menu small { display: block; font-size: 12px; color: var(--muted); }
 
-.pill { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
-.pill.yes, .num { color: var(--good); background: var(--good-bg); }
-
-.sitehead { position: absolute; top: 10px; left: 54px; right: 10px; z-index: 500; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; pointer-events: none; }
-.sitehead > * { pointer-events: auto; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
-.sitehead h2 { font-size: 13px; font-weight: 600; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
-.sitehead button { margin-left: auto; font: inherit; font-size: 12px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; cursor: pointer; }
-.sitehead button:hover { background: var(--hover); }
-.toggles { display: flex; flex-wrap: wrap; gap: 8px; box-shadow: none; }
-.toggles > * { box-shadow: 0 1px 3px rgba(0,0,0,.15); }
-.others { flex: none; white-space: nowrap; display: flex; align-items: center; gap: 6px; font-size: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
-.others input { margin: 0; accent-color: var(--ink); }
-/* Tabulator, restyled to the page */
-#flights.tabulator { border: 1px solid var(--line); border-radius: 10px; background: var(--card); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
-#flights .tabulator-header { background: var(--card); border-bottom: 1px solid var(--line); color: var(--muted); }
-#flights .tabulator-header .tabulator-col { background: var(--card); border-right: 0; }
-#flights .tabulator-col-title { font-size: 12px; font-weight: 600; }
-#flights .tabulator-col .tabulator-col-content { padding: 6px 8px; }
-#flights .tabulator-header-filter input { width: 100%; height: 28px; font: inherit; font-size: 12px; font-weight: 400; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); }
-#flights .tabulator-header-filter input:focus { outline: none; border-color: var(--ink); }
-.tabulator-edit-list { font: 400 13px "IBM Plex Sans", system-ui, sans-serif; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.08); padding: 4px; }
-.tabulator-edit-list .tabulator-edit-list-item { padding: 5px 10px; border-radius: 5px; color: var(--ink); }
-.tabulator-edit-list .tabulator-edit-list-item:hover, .tabulator-edit-list .tabulator-edit-list-item.active { background: var(--hover); color: var(--ink); }
-.tabulator-edit-list .tabulator-edit-list-item.active::after { content: " \2713"; color: var(--good); }
-#flights .tabulator-tableholder { background: var(--card); }
-#flights .tabulator-row { background: var(--card); border-bottom: 1px solid var(--line); cursor: pointer; }
-#flights .tabulator-row.tabulator-row-even { background: var(--card); }
-#flights .tabulator-row:hover { background: var(--hover); }
-#flights .tabulator-row.tabulator-selected { background: var(--hover); box-shadow: inset 3px 0 0 var(--ink); }
-#flights .tabulator-cell { border-right: 0; padding: 7px 8px; }
-#flights .tabulator-footer { background: var(--card); border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; color: var(--muted); }
-#flights .tabulator-page { border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
-#flights .tabulator-page.active { background: var(--ink); color: var(--card); }
-.num { display: block; text-align: center; font-size: 11px; font-weight: 600; line-height: 16px; padding: 1px 6px; border-radius: 999px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); font-variant-numeric: tabular-nums; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
-
-.mapwrap { position: relative; overflow: hidden; flex: 1; display: flex; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 12px; }
+.mapwrap { position: relative; overflow: hidden; display: flex; min-height: 0; }
 #map { flex: 1; }
 #map .leaflet-tile-pane { filter: grayscale(0.85) brightness(1.06) contrast(0.85); }
-.legend { position: absolute; left: 12px; right: 12px; width: fit-content; bottom: 22px; z-index: 500; display: flex; flex-wrap: wrap; gap: 2px 12px; white-space: nowrap; font-size: 12px; color: var(--muted);
-  background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 3px 12px; }
-.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
-.legend .gap { background: var(--poor); } .legend .aside { background: var(--aside); } .legend .street { background: var(--street); }
-.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
-.damage { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
-.damage b { font-weight: 600; }
-.streetbox { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
-.streetbox b { font-weight: 600; }
-.streetbox a { color: var(--ink); }
-.streetview { flex: 0 0 45%; display: flex; flex-direction: column; overflow: hidden; }
-.streetview .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; }
-.streetview .bar > :first-child { margin-right: auto; font-weight: 600; font-size: 13px; }
-.streetview .bar a, .streetview .bar button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; cursor: pointer; text-decoration: none; }
-.streetview .bar a:hover, .streetview .bar button:hover { background: var(--hover); }
-.streetview .bar label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-.streetview .bar input { margin: 0; accent-color: var(--ink); }
-#mly { flex: 1; position: relative; min-height: 0; }
-/* Compare mode */
-body.compare main { grid-template-columns: minmax(0, 1fr); }
-body.compare .left { display: none; }
-body.compare .right { flex-direction: row; }
-body.compare .mapwrap, body.compare .streetview { flex: 1 1 0; }
-
-[hidden] { display: none !important; }
-.tabulator-cell[tabulator-field="label"] { white-space: normal; text-wrap: pretty; }
-#detail { padding: 16px 18px; display: grid; gap: 10px; max-height: 55%; overflow-y: auto; }
-#detail .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-#detail .meta { color: var(--muted); font-size: 12px; }
-#detail .reason { margin: 0; font-size: 15px; }
-.oam { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
-.oam img { width: 120px; max-width: 100%; height: 120px; object-fit: contain; border-radius: 4px; background: var(--hover); }
-.oam a { color: var(--ink); }
-.oam .info { display: grid; gap: 8px; }
-.oam .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.oam .actions > * { font: inherit; font-size: 12px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; cursor: pointer; text-decoration: none; }
-.oam .actions > *:hover { background: var(--hover); }
-.facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 18px; padding-top: 12px; border-top: 1px solid var(--line); }
-.facts .wide { grid-column: span 2; }
-.facts dt { font-size: 12px; font-weight: 600; color: var(--muted); }
-.facts dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
-.chip { font: 12px ui-monospace, "IBM Plex Mono", monospace; background: var(--hover); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; overflow-wrap: anywhere; }
+.maptools { position: absolute; top: 10px; left: 54px; right: 10px; z-index: 500; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; pointer-events: none; }
+.maptools > * { pointer-events: auto; }
+.toggle { display: flex; align-items: center; gap: 6px; font-size: 12.5px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.toggle input { margin: 0; accent-color: var(--ink); }
+.hint { margin-left: auto; max-width: 330px; font-size: 12.5px; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--street); border-radius: 8px; padding: 4px 10px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.legend { position: absolute; left: 10px; bottom: 26px; z-index: 500; display: flex; flex-wrap: wrap; gap: 2px 12px; max-width: calc(100% - 20px); font-size: 12px; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 3px 12px; }
+.legend span { white-space: nowrap; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+.outline { display: inline-block; width: 12px; height: 9px; border: 2px solid var(--flight); border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+#map .leaflet-bottom.leaflet-right { max-width: 75%; }
+#map .leaflet-control-attribution { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+#map .leaflet-control-attribution:hover, #map .leaflet-control-attribution:focus { white-space: normal; }
 .leaflet-div-icon { background: none; border: 0; }
-.orthoname { display: inline-block; width: max-content; white-space: nowrap; background: var(--card); color: var(--ink); cursor: pointer; }
-.orthoname.upper { transform: translate(-100%, -150%); } .orthoname.middle { transform: translate(-100%, -50%); } .orthoname.lower { transform: translate(-100%, 60%); }
+.num { display: inline-block; transform: translate(-50%, -50%); white-space: nowrap; font-size: 11px; font-weight: 600; line-height: 16px; padding: 1px 7px; border-radius: 999px; color: var(--flight); background: var(--flight-bg); border: 1px solid color-mix(in srgb, var(--flight) 40%, transparent); box-shadow: 0 1px 2px rgba(0,0,0,.18); cursor: pointer; font-variant-numeric: tabular-nums; }
+.num.selected { color: #fff; background: var(--ink); border-color: var(--ink); }
+.num.other { color: var(--ink); background: var(--card); border-color: var(--line); }
+.num.upper { transform: translate(-100%, -150%); } .num.middle { transform: translate(-100%, -50%); } .num.lower { transform: translate(-100%, 60%); }
 #map .camera { cursor: move; }
+
+.panel { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.search { padding: 12px 12px 10px; border-bottom: 1px solid var(--line); }
+.search input { width: 100%; font: inherit; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+.search input:focus { outline: none; border-color: var(--ink); }
+.count { font-size: 12px; color: var(--muted); margin-top: 6px; }
+#list { flex: 1; overflow-y: auto; padding: 4px 6px 10px; }
+.listhead { padding: 12px 10px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.item { display: grid; gap: 5px; width: 100%; padding: 10px; font: inherit; text-align: left; color: inherit; background: none; border: 0; border-radius: 10px; cursor: pointer; }
+.item:hover, .item:focus-visible { background: var(--hover); outline: none; }
+.item .top { display: flex; align-items: center; gap: 8px; }
+.item .total { margin-left: auto; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.item .name { font-weight: 600; line-height: 1.3; }
+.item .sub { font-size: 12.5px; color: var(--muted); }
+.tag { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; color: var(--flight); background: var(--flight-bg); white-space: nowrap; }
+.tag.other { color: var(--muted); background: var(--hover); }
+.bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--hover); }
+.bar i { display: block; height: 100%; }
+.empty { padding: 20px 12px; color: var(--muted); }
+
+#detail { flex: 1; overflow-y: auto; padding: 12px 16px 20px; display: grid; gap: 18px; align-content: start; }
+#detail h2 { font-size: 18px; font-weight: 600; margin: 4px 0 2px; line-height: 1.3; }
+.back { justify-self: start; }
+.subtitle { margin: 0; font-size: 13px; color: var(--muted); }
+.subtitle a { color: inherit; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.section h3 { margin: 0 0 8px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.total-line { font-size: 15px; margin-bottom: 8px; }
+.classes { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; align-items: center; margin-top: 10px; font-size: 13px; }
+.classes .count-cell { text-align: right; font-variant-numeric: tabular-nums; }
+.note { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
+.link { font: inherit; padding: 0; color: var(--ink); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.ortho { display: flex; gap: 12px; align-items: flex-start; }
+.ortho img { width: 88px; height: 88px; flex: none; object-fit: contain; border-radius: 8px; background: var(--hover); }
+.ortho .info { display: grid; gap: 8px; }
+.ortho a:not(.button) { color: var(--ink); }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin: 0; }
+.facts dt { font-size: 12px; color: var(--muted); }
+.facts dd { margin: 1px 0 0; font-variant-numeric: tabular-nums; }
+.facts .wide { grid-column: 1 / -1; }
+.chip { font: 12px ui-monospace, "IBM Plex Mono", monospace; background: var(--hover); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; overflow-wrap: anywhere; }
+
+.streetview { display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+.streetview .bar-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.streetview .bar-top b { margin-right: auto; font-size: 13.5px; }
+.streetview label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.streetview label input { margin: 0; accent-color: var(--ink); }
+.streetview .tip { padding: 5px 10px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.photo { position: relative; flex: 1; min-height: 0; display: flex; }
+#mly { flex: 1; position: relative; }
+.photokey { position: absolute; left: 10px; top: 10px; z-index: 10; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--ink); background: rgba(255,255,255,.92); border-radius: 10px; padding: 3px 10px; pointer-events: none; }
+body.compare main { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+body.compare .panel, body.compare .hint { display: none; }
+footer { font-size: 12px; color: var(--muted); text-align: center; }
+
 @media (max-width: 760px) {
-  .page { padding: 16px; height: auto; display: block; }
-  h1 { font-size: 19px; text-wrap: balance; }
-  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  .stat { min-width: 0; padding: 10px 12px; }
-  .stat b { font-size: 20px; }
-  .stat span { font-size: 12px; display: block; line-height: 1.3; }
-  main { grid-template-columns: 1fr; height: auto; }
-  .left { display: grid; }
-  #flights { height: 70vh !important; }
-  .right { order: -1; }
-  #map { height: 340px; min-height: 0; }
-  #mly { height: 300px; flex: none; }
-  body.compare .right { flex-direction: column; }
-  body.compare .mapwrap, body.compare .streetview { flex: none; }
-  body.compare #map, body.compare #mly { height: 45vh; }
-  #detail { padding: 14px; max-height: none; }
-  #flights .tabulator-cell { padding: 7px 8px; }
+  .page { height: auto; padding: 12px; }
+  h1 { font-size: 18px; }
+  .figures { gap: 4px 16px; }
+  .figures dd { font-size: 15px; }
+  .data { margin-left: 0; }
+  .data .menu { left: 0; right: auto; width: min(300px, calc(100vw - 24px)); }
+  main { display: flex; flex-direction: column; }
+  .mapwrap { height: 58vh; flex: none; }
+  .hint { margin-left: 0; max-width: none; }
+  #list, #detail { overflow: visible; }
+  .item { padding: 8px 10px; gap: 3px; }
+  body.compare .streetview { order: -1; }
+  body.compare .photo { height: 46vh; flex: none; }
+  body.compare .mapwrap { height: 42vh; }
 }
   </style>
 </head>
 <body>
 <div class="page">
   <header>
-    <div class="titlerow"><h1>Road Surface Damage <span class="nowrap">Drone Flights</span><span class="place">,&nbsp;Nepal</span> <span id="period" class="period"></span></h1><div class="downloads"><a class="download" href="roadsurfacedamage_drone.geojson" download="roadsurfacedamage_drone.geojson">Download labels</a><a class="download" href="data.geojson" download="data.geojson">Download flights</a><button class="download" id="copy-tms" type="button">Copy TMS of all orthophotos</button></div></div>
-    <div class="headrow"><div id="summary"></div></div>
+    <h1>Road Surface Damage Drone Flights<span class="place">, Nepal</span><span class="period" id="period"></span></h1>
+    <dl class="figures" id="figures"></dl>
+    <details class="data">
+      <summary class="button">Data</summary>
+      <div class="menu">
+        <a href="roadsurfacedamage_drone.geojson" download="roadsurfacedamage_drone.geojson">Download labels<small>All road damage labels, GeoJSON</small></a>
+        <a href="data.geojson" download="data.geojson">Download flights<small>Flight footprints and facts, GeoJSON</small></a>
+        <button type="button" id="copy-tms">Copy TMS of all orthophotos<small>One merged tile link for QGIS and similar</small></button>
+      </div>
+    </details>
   </header>
   <main>
-    <div class="left">
-      <div id="flights"></div>
-      <div id="detail" class="card" hidden></div>
-    </div>
-    <div class="right">
-      <div class="mapwrap card"><div id="map"></div>
-        <div class="sitehead"><h2 id="title"></h2><div class="toggles"><label class="others"><input type="checkbox" id="show-damage" checked> Labels</label><label class="others"><input type="checkbox" id="show-street" checked> Street level</label><label class="others" id="others" hidden><input type="checkbox" id="show-others"> Show other flights</label></div><button id="overview" type="button" hidden>Clear</button></div>
-        <div class="legend" id="legend" hidden><span class="flightkey"><i class="aside"></i>Set aside</span><span class="streetkey"><i class="street"></i>Street-level image</span></div></div>
-      <div id="streetview" class="streetview card" hidden>
-        <div class="bar"><span id="streetview-title"></span><label title="Turn the map so the photo's view points up; untick to rotate by hand with Shift and two-finger scroll"><input type="checkbox" id="align" checked> Align with photo</label><a id="streetview-link" target="_blank" rel="noopener">Open on Mapillary</a><button id="streetview-close" type="button" title="Esc">Exit compare</button></div>
-        <div id="mly"></div>
+    <div class="mapwrap card">
+      <div id="map"></div>
+      <div class="maptools">
+        <label class="toggle"><input type="checkbox" id="show-damage" checked> Labels</label>
+        <label class="toggle"><input type="checkbox" id="show-street" checked> Street level</label>
+        <div class="hint" id="hint">Click or tap a blue dot on a road to open its street photo, with the labels drawn on it.</div>
       </div>
+      <div class="legend" id="legend"></div>
     </div>
+    <aside class="panel card">
+      <div class="search" id="browse"><input type="search" id="search" placeholder="Search road, place or flight number" aria-label="Search flights"><div class="count" id="count"></div></div>
+      <div id="list"></div>
+      <div id="detail" hidden></div>
+    </aside>
+    <section class="streetview card" id="streetview" hidden>
+      <div class="bar-top"><b id="streetview-title"></b><label title="Turn the map so the photo's view points up; untick to rotate by hand with Shift and two-finger scroll"><input type="checkbox" id="align" checked> Align map with photo</label><a class="button small" id="streetview-link" target="_blank" rel="noopener">Open on Mapillary</a><button class="button small" id="streetview-close" type="button" title="Esc">Exit street view</button></div>
+      <div class="tip">The arrows in the photo step along the road. If the photo and the orthophoto do not line up, drag the camera on the map to where the photo was taken.</div>
+      <div class="photo"><div id="mly"></div><div class="photokey" id="photokey"></div></div>
+    </section>
   </main>
   <footer>© 2026 Ashmeera Dahal</footer>
 </div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
-  <script src="https://unpkg.com/tabulator-tables@6.7.1/dist/js/tabulator.min.js"></script>
   <script src="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.js"></script>
   <script>
-const COLORS = ["#2563eb", "#ea580c", "#7c3aed", "#0891b2", "#db2777", "#65a30d"];
-// Road damage classes in report/damage.geojson, in legend order
+// Road damage classes in roadsurfacedamage_drone.geojson, in legend order
 const DAMAGE = { potholes: ["Pothole", "#f2a600"], edge_break: ["Edge break", "#00b894"], other: ["Other", "#6a4ce2"] };
 // Website-only Mapillary client token with READ scope; MapillaryJS needs it in the browser.
 const MAPILLARY_VIEWER_TOKEN = "MLY|29697285536622537|46cda0ecbe0eaa2b291f94bac76eebf9";
 const BOX_ZOOM = 19; // labels are about 1 m across: dots below this zoom, boxes from it
-const has = v => v !== undefined && v !== null && v !== "";
+const BADGE_ZOOM = 12; // flight numbers from this zoom, plain dots below it where numbers would overlap
+const STREET_LABEL_REACH = 50; // MapillaryJS draws markers within 50 m of the photo by default
+const FLIGHT_COLOUR = "#15803d";
 const OAM_BROWSE = id => `https://imagery.hotosm.org/browse?selected_id=${id}`;
 const OAM_ITEM = id => `https://api.imagery.hotosm.org/stac/collections/openaerialmap/items/${id}`;
 const OAM_TILES = id => `https://tiles.imagery.hotosm.org/raster/collections/openaerialmap/items/${id}/tiles/WebMercatorQuad/{z}/{x}/{y}.png?assets=visual`;
-const $ = id => document.getElementById(id);
+const MERGED_TILES = ids => `https://tiles.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?ids=${ids.join(",")}&exitwhenfull=false&skipcovered=false&assets=visual&expression=b1;b2;b3&rescale=0,255&nodata=0`;
 // Other makers' orthophotos with labels in roadsurfacedamage_drone.geojson: OpenAerialMap bounds, and a name side that keeps the names apart.
 const OTHER_ORTHOPHOTOS = [
   { id: "cf265022-88fb-4302-9ccb-4c3a066f269d", title: "Kirtipur Rooftop Tanks", producer: "Togglecorp", side: "upper", bounds: [[27.672322, 85.269819], [27.687747, 85.284582]] },
   { id: "6ae9fcc688ca8f95682d46bb", title: "Suryabinayak ward 1 and 2", producer: "gokul bhandari", side: "middle", bounds: [[27.63549, 85.359511], [27.674879, 85.406604]] },
   { id: "6aee23f466f7753dff6a519c", title: "Suryabinayak ward 10", producer: "Geo Service Nepal", side: "lower", bounds: [[27.64042, 85.439973], [27.667205, 85.493188]] },
 ];
-const MERGED_TILES = ids => `https://tiles.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?ids=${ids.join(",")}&exitwhenfull=false&skipcovered=false&assets=visual&expression=b1;b2;b3&rescale=0,255&nodata=0`;
-const text = (el, value) => { el.textContent = value; return el; };
+const LICENCE = "https://creativecommons.org/licenses/by/4.0/";
+
+const $ = id => document.getElementById(id);
+const has = v => v !== undefined && v !== null && v !== "";
+const el = (tag, className, content) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (content !== undefined) node.textContent = content;
+  return node;
+};
+const text = (node, value) => { node.textContent = value; return node; };
+const plural = (n, word) => `${n.toLocaleString("en-GB")} ${word}${n === 1 ? "" : "s"}`;
+const fullDate = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const total = counts => Object.values(counts).reduce((a, b) => a + b, 0);
+const isFlight = item => item.number !== undefined;
+const keyOf = item => isFlight(item) ? item.number : item.id;
+// The button's first text node is its label, so a description in <small> stays in place.
 const copyText = (button, value) => () => {
-  const label = button.textContent;
+  const label = button.firstChild.textContent;
   button.title = value;
   navigator.clipboard.writeText(value).then(
-    () => { button.textContent = "Copied"; setTimeout(() => { button.textContent = label; }, 1500); },
-    () => { button.textContent = "Copy blocked: hover for the URL"; });
+    () => { button.firstChild.textContent = "Copied"; setTimeout(() => { button.firstChild.textContent = label; }, 1500); },
+    () => { button.firstChild.textContent = "Copy blocked: hover for the link"; });
 };
-const day = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 // A larger wheel step gives finer trackpad zoom; tilt stays off so the orthophoto reads as a plan view.
 const map = L.map("map", { preferCanvas: true, zoomSnap: 0.25, wheelPxPerZoomLevel: 120, rotate: true, pitchDrag: false });
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 22,
-  maxNativeZoom: 19,
+  maxZoom: 22, maxNativeZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
 }).addTo(map);
-// Published orthophotos sit above the greyed base map and below the flight points.
+// The attribution shows on one line and opens in full on hover or tap.
+map.attributionControl.getContainer().tabIndex = 0;
 map.createPane("oam", map.getPane("rotatePane")).style.zIndex = 250;
-let layer = L.layerGroup().addTo(map);
-let allPoints = [];
-// The map resizes with the table column and with compare mode: refit after each resize.
-let fitted = null;
-const fit = latlngs => { fitted = L.latLngBounds(latlngs); map.fitBounds(fitted, { padding: [30, 30] }); };
-new ResizeObserver(() => { map.invalidateSize(); if (fitted) map.fitBounds(fitted, { padding: [30, 30] }); }).observe($("map"));
+// Label and street-dot canvases cover the whole map, so they let the mouse through to what is below.
+Object.assign(map.createPane("street", map.getPane("rotatePane")).style, { zIndex: 440, pointerEvents: "none" });
+Object.assign(map.createPane("damage", map.getPane("rotatePane")).style, { zIndex: 450, pointerEvents: "none" });
 
-function summarise(flights, damage) {
-  const orthophotos = new Set(flights.flatMap(q => q.oam.map(o => o.id)));
-  const kinds = Object.entries(DAMAGE).map(([kind, [name]]) => `${damage.features.filter(ft => ft.properties.damage === kind).length} ${name.toLowerCase()}`);
-  const resolution = flights.map(q => Number(q.gsd_cm_median)).filter(Boolean);
-  const stat = (value, label) => `<div class="stat card"><b>${value}</b><span>${label}</span></div>`;
-  $("summary").innerHTML = `<div class="stats">` +
-    stat(flights.length, "Flights · labelled") +
-    stat(orthophotos.size + OTHER_ORTHOPHOTOS.length, `Orthophotos · ${orthophotos.size} from flights, ${OTHER_ORTHOPHOTOS.length} other makers`) +
-    stat(damage.features.length, `Labels · ${kinds.join(", ")}`) +
-    stat(`${Math.min(...resolution)} to ${Math.max(...resolution)}`, "cm/px · ground resolution") +
-    stat(flights.filter(q => q.street).length, "Street level · flights with Mapillary") + `</div>`;
+// The map resizes with the layout and with street view: refit after each resize.
+let fitted = null;
+const fit = bounds => { fitted = L.latLngBounds(bounds); map.fitBounds(fitted, { padding: [40, 40] }); };
+new ResizeObserver(() => { map.invalidateSize(); if (fitted) map.fitBounds(fitted, { padding: [40, 40] }); }).observe($("map"));
+
+let flights = []; // labelled flights, newest first
+let selected = null; // the open flight or other orthophoto, or null for the overview
+let allPoints = []; // drone photo positions, to find the flight nearest a street photo
+
+/* Labels */
+
+const labelCount = new Map(); // flight number, or other orthophoto id, to { class: count }
+const damageLayers = new Map(); // same key to the labels as { dots, boxes }
+const labelCircles = []; // every label as ground circles along its length, for the street photo
+let damageKey = null; // the open flight or other orthophoto whose labels are shown, or null for all
+
+// Labels carry a flight number, or null on another maker's orthophoto, which imagery_url names.
+function labelKey(properties) {
+  if (properties.flight !== null) return properties.flight;
+  const other = OTHER_ORTHOPHOTOS.find(o => properties.imagery_url.includes(o.id));
+  if (!other) throw new Error(`label ${properties.tile_id} has no flight and an unlisted orthophoto`);
+  return other.id;
 }
 
-const numCol = (title, field, unit) => ({
-  title, field, hozAlign: "right", headerHozAlign: "right", sorter: "number", minWidth: 86, responsive: 4,
-  formatter: cell => has(cell.getValue()) ? `${cell.getValue()}${unit}` : "–",
-});
-
-Promise.all(["data.json", "roadsurfacedamage_drone.geojson", "streetlevel.geojson"].map(u => fetch(u).then(r => r.json()))).then(([data, damage, street]) => {
-  drawDamage(damage);
-  drawStreet(street);
-  damage.features.forEach(ft => {
-    const { flight: f, damage: kind } = ft.properties;
-    const c = damageCount.get(f) || {};
-    c[kind] = (c[kind] || 0) + 1;
-    damageCount.set(f, c);
-  });
-  data.sites = data.sites.map(site => ({ ...site, qa: site.qa.filter(q => damageCount.has(Number(q.flight))) })).filter(site => site.qa.length);
-  const shown = new Set(data.sites.flatMap(site => site.qa.map(q => `${site.site}|${q.flight}`)));
-  data.points = data.points.filter(p => shown.has(`${p.s}|${p.f}`));
-  const flights = data.sites.flatMap(site => site.qa.map(q => {
-    const title = (q.oam || []).map(o => o.title).join("; ");
-    const place = site.label.replace(/, part \d+$/, "");
-    return {
-      ...q,
-      site,
-      title,
-      place,
-      label: title ? `${title} · ${place}` : site.label,
-      resolution: has(q.gsd_cm_median) ? Number(q.gsd_cm_median) : "",
-      height: has(q.height_m_max) ? Math.round(Number(q.height_m_max)) : "",
-      damage: damageCount.has(Number(q.flight)) ? Object.values(damageCount.get(Number(q.flight))).reduce((a, b) => a + b) : "",
-      street: streetByFlight.has(Number(q.flight)),
-    };
-  }));
-  allPoints = data.points;
-  const days = flights.map(q => q.start).sort();
-  const fmt = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  text($("period"), `${fmt(days[0])} to ${fmt(days[days.length - 1])}`);
-  summarise(flights, damage);
-  $("copy-tms").onclick = copyText($("copy-tms"), MERGED_TILES([...new Set(flights.flatMap(q => q.oam.map(o => o.id)))].concat(OTHER_ORTHOPHOTOS.map(o => o.id))));
-
-  const table = new Tabulator("#flights", {
-    data: flights,
-    index: "flight",
-    layout: "fitColumns",
-    responsiveLayout: "hide",
-    height: "100%",
-    placeholder: "No flights match these filters",
-    selectableRows: 1,
-    initialSort: [{ column: "start", dir: "desc" }],
-    columns: [
-      { title: "Flight", field: "flight", sorter: "number", width: 76, responsive: 0 },
-      { title: "Site", field: "label", minWidth: 150, widthGrow: 3, responsive: 1, headerFilter: "input", headerFilterPlaceholder: "Site or folder",
-        formatter: cell => { const q = cell.getData(), el = document.createElement("span");
-          if (q.title) el.append(q.title, " ", text(Object.assign(document.createElement("span"), { className: "place" }), `· ${q.place}`)); else text(el, q.label);
-          return el; },
-        headerFilterFunc: (term, label, q) => [label, q.site.label, (q.folders || "").replace(/ \(\d+\)/g, ""), `flights/flight_${String(q.flight).padStart(3, "0")}`].join(" ").toLowerCase().includes(term.toLowerCase()) },
-      { title: "Date", field: "start", minWidth: 100, responsive: 3, formatter: cell => `${day(cell.getValue())}, ${cell.getValue().slice(11, 16)}` },
-      { title: "Labels", field: "damage", hozAlign: "right", headerHozAlign: "right", sorter: "number", minWidth: 80, responsive: 0 },
-      numCol("Resolution", "resolution", " cm/px"),
-      numCol("Height", "height", " m"),
-      { title: "Street level", field: "street", minWidth: 112, responsive: 2, headerSort: false,
-        formatter: cell => cell.getValue() ? '<span class="pill yes">Yes</span>' : "No",
-        headerFilter: "list", headerFilterParams: { values: { "": "All", yes: "Yes", no: "No" } }, headerFilterPlaceholder: "All",
-        headerFilterFunc: (want, street) => (want === "yes") === street },
-    ],
-  });
-  const select = f => { table.selectRow(f); table.scrollToRow(f, "center", false); };
-  everyFlight = flights;
-  selectFlight = f => { if (!table.getRows("active").some(r => r.getData().flight === String(f))) table.clearHeaderFilter(); select(f); };
-  $("show-others").onchange = () => drawOthers(table.getSelectedData()[0]);
-  const overview = rows => drawOverview(rows.map(r => r.getData()), select, !table.getHeaderFilterValue("label"));
-  // Switching rows deselects then selects; redraw once the selection settles, not on the empty step between.
-  let settling;
-  table.on("rowSelectionChanged", () => {
-    clearTimeout(settling);
-    settling = setTimeout(() => { if (streetViewer) closeStreetView(); const data = table.getSelectedData(); data.length ? showFlight(data[0]) : overview(table.getRows("active")); });
-  });
-  table.on("dataFiltered", (filters, rows) => {
-    const open = table.getSelectedData()[0];
-    if (open && !rows.some(r => r.getData().flight === open.flight)) table.deselectRow();
-    if (!table.getSelectedData().length) overview(rows);
-  });
-  table.on("tableBuilt", () => overview(table.getRows("active")));
-  const showClear = () => { $("overview").hidden = !(table.getHeaderFilters().length || table.getSelectedData().length); };
-  table.on("dataFiltered", showClear);
-  table.on("rowSelectionChanged", showClear);
-  $("overview").onclick = () => { table.clearHeaderFilter(); table.deselectRow(); };
-});
-
-const damageCount = new Map(); // flight number to { class: count }
-// A pane's canvas covers the whole map, so labels and street dots let the mouse through to the flights below.
-Object.assign(map.createPane("damage", map.getPane("rotatePane")).style, { zIndex: 450, pointerEvents: "none" });
-const damageLayers = new Map(); // flight number to its labels as { dots, boxes }
-let damageFlight = null; // the open flight, or null in the overview
-const labelCircles = []; // every label as ground circles along its length, for the street-level viewer
-
-// A label outline as a row of circles along its longest axis, as wide as the label, so long edge breaks keep their shape on the ground.
-function circlesAlong(ring, color) {
+// A label outline as circles along its longest side, as wide as the label, so long edge breaks keep their shape.
+function circlesAlong(ring, color, key) {
   const [lng0, lat0] = ring[0], east = 111320 * Math.cos(lat0 * Math.PI / 180), north = 110540;
   const points = ring.map(([lng, lat]) => [(lng - lng0) * east, (lat - lat0) * north]);
-  let a = points[0], b = points[0], longest = 0;
-  points.forEach(p => points.forEach(q => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d > longest) { longest = d; a = p; b = q; } }));
-  if (!longest) return [];
-  const axis = [(b[0] - a[0]) / longest, (b[1] - a[1]) / longest], across = points.map(p => (p[0] - a[0]) * -axis[1] + (p[1] - a[1]) * axis[0]);
-  const low = Math.min(...across), width = Math.max(...across) - low, mid = low + width / 2;
-  const count = Math.max(1, Math.round(longest / Math.max(width, 0.2)));
+  let axis = null, longest = 0;
+  points.slice(1).forEach((p, k) => {
+    const q = points[k], side = Math.hypot(p[0] - q[0], p[1] - q[1]);
+    if (side > longest) { longest = side; axis = [(p[0] - q[0]) / side, (p[1] - q[1]) / side]; }
+  });
+  if (!axis) return [];
+  const along = points.map(p => p[0] * axis[0] + p[1] * axis[1]), across = points.map(p => p[1] * axis[0] - p[0] * axis[1]);
+  const start = Math.min(...along), length = Math.max(...along) - start;
+  const low = Math.min(...across), width = Math.max(...across) - low, middle = low + width / 2;
+  const count = Math.max(1, Math.round(length / Math.max(width, 0.2)));
   return Array.from({ length: count }, (_, k) => {
-    const along = longest * (k + 0.5) / count, x = a[0] + axis[0] * along - axis[1] * mid, y = a[1] + axis[1] * along + axis[0] * mid;
-    return { latlng: L.latLng(lat0 + y / north, lng0 + x / east), color, radius: Math.min(1, Math.max(0.15, width / 2)) };
+    const s = start + length * (k + 0.5) / count;
+    const x = axis[0] * s - axis[1] * middle, y = axis[1] * s + axis[0] * middle;
+    return { latlng: L.latLng(lat0 + y / north, lng0 + x / east), color, radius: Math.min(1, Math.max(0.15, width / 2)), key };
   });
 }
 
-// Every label as a dot and as its box, coloured by class; shown when "Labels" is ticked.
 function drawDamage(fc) {
   fc.features.forEach(ft => {
-    const f = ft.properties.flight, color = DAMAGE[ft.properties.damage][1];
-    if (!damageLayers.has(f)) damageLayers.set(f, { dots: L.layerGroup(), boxes: L.layerGroup() });
-    const g = damageLayers.get(f);
-    const box = L.geoJSON(ft, { pane: "damage", interactive: false, style: { color, weight: 2.5, fill: false } });
-    box.addTo(g.boxes);
-    const bounds = box.getBounds();
-    labelCircles.push(...circlesAlong(ft.geometry.coordinates[0], color));
-    L.circleMarker(bounds.getCenter(), { pane: "damage", interactive: false, radius: 5, color: "#ffffff", weight: 1.5, fillColor: color, fillOpacity: 1 }).addTo(g.dots);
+    const key = labelKey(ft.properties), kind = ft.properties.damage, color = DAMAGE[kind][1];
+    const counts = labelCount.get(key) || {};
+    counts[kind] = (counts[kind] || 0) + 1;
+    labelCount.set(key, counts);
+    if (!damageLayers.has(key)) damageLayers.set(key, { dots: L.layerGroup(), boxes: L.layerGroup() });
+    const g = damageLayers.get(key);
+    const box = L.geoJSON(ft, { pane: "damage", interactive: false, style: { color, weight: 2.5, fill: false } }).addTo(g.boxes);
+    L.circleMarker(box.getBounds().getCenter(), { pane: "damage", interactive: false, radius: 5, color: "#ffffff", weight: 1.5, fillColor: color, fillOpacity: 1 }).addTo(g.dots);
+    labelCircles.push(...circlesAlong(ft.geometry.coordinates[0], color, key));
   });
-  $("legend").append(...Object.values(DAMAGE).map(([name, color]) => {
-    const span = Object.assign(document.createElement("span"), { className: "damagekey" });
-    span.append(Object.assign(document.createElement("i"), { style: `background:${color}` }), name);
-    return span;
-  }));
   $("show-damage").onchange = () => { showDamage(); if (streetViewer) markStreetLabels(); };
   map.on("zoomend", showDamage);
-  showDamage();
 }
 
-// Labels of the open flight, or of every flight in the overview: dots zoomed out, boxes zoomed in.
+// Labels of the open item, or of everything in the overview, or of the compared flight in street view.
 function showDamage() {
   const on = $("show-damage").checked, zoomedIn = map.getZoom() >= BOX_ZOOM;
-  damageLayers.forEach((g, f) => {
-    const shown = on && (streetViewer ? streetViewFlights.has(f) : damageFlight === null || f === damageFlight);
+  damageLayers.forEach((g, key) => {
+    const shown = on && (streetViewer ? streetViewFlights.has(key) : damageKey === null || key === damageKey);
     [[g.dots, shown && !zoomedIn], [g.boxes, shown && zoomedIn]].forEach(([layer, show]) => show ? layer.addTo(map) : layer.remove());
   });
   showLegend();
 }
 
-// The legend lists gaps and set-aside photos with a flight open, and the damage classes and street-level images when ticked.
-function showLegend() {
-  const flightOpen = !$("detail").hidden, damageOn = $("show-damage").checked, streetOn = $("show-street").checked;
-  document.querySelectorAll("#legend .flightkey").forEach(el => { el.hidden = !flightOpen; });
-  document.querySelectorAll("#legend .damagekey").forEach(el => { el.hidden = !damageOn; });
-  document.querySelector("#legend .streetkey").hidden = !streetOn;
-  $("legend").hidden = !(flightOpen || damageOn || streetOn);
+function classBar(counts) {
+  const bar = el("div", "bar"), sum = total(counts);
+  Object.entries(DAMAGE).forEach(([kind, [, color]]) => {
+    if (counts[kind]) bar.append(Object.assign(el("i"), { style: `width:${100 * counts[kind] / sum}%;background:${color}` }));
+  });
+  return bar;
 }
 
+const keyItem = (marker, name) => { const span = el("span"); span.append(marker, name); return span; };
+const damageKeyItems = () => Object.values(DAMAGE).map(([name, color]) => keyItem(Object.assign(el("i", "dot"), { style: `background:${color}` }), name));
+
+function showLegend() {
+  const legend = $("legend");
+  legend.replaceChildren();
+  if (!streetViewer) legend.append(keyItem(el("i", "outline"), "Flight footprint"));
+  if ($("show-street").checked) legend.append(keyItem(Object.assign(el("i", "dot"), { style: "background:var(--street)" }), "Street photo"));
+  if ($("show-damage").checked) legend.append(...damageKeyItems());
+  $("hint").hidden = !$("show-street").checked;
+}
+
+/* Street-level images */
+
+const streetById = new Map(); // image id to its properties in streetlevel.geojson
 const streetByFlight = new Map(); // flight number to { images, sequences: sequence id to first image link }
-Object.assign(map.createPane("street", map.getPane("rotatePane")).style, { zIndex: 440, pointerEvents: "none" });
 const streetLayer = L.layerGroup();
 const STREET_REACH = 13; // pixels from a dot's centre that still count as on it, as the dots are drawn small
 const streetTip = L.tooltip({ direction: "top", offset: [0, -6] });
+
+function drawStreet(fc) {
+  const color = getComputedStyle(document.documentElement).getPropertyValue("--street");
+  fc.features.forEach(ft => {
+    const { sequence_id, url, flights: covering } = ft.properties;
+    const [lng, lat] = ft.geometry.coordinates;
+    L.circleMarker([lat, lng], { pane: "street", interactive: false, radius: 3.5, color: "#ffffff", weight: 1, fillColor: color, fillOpacity: covering.length ? 1 : 0.45 }).addTo(streetLayer);
+    streetById.set(ft.properties.image_id, { ...ft.properties, latlng: [lat, lng] });
+    covering.forEach(f => {
+      if (!streetByFlight.has(f)) streetByFlight.set(f, { images: 0, sequences: new Map() });
+      const entry = streetByFlight.get(f);
+      entry.images += 1;
+      if (!entry.sequences.has(sequence_id)) entry.sequences.set(sequence_id, url);
+    });
+  });
+  const credit = '<a href="https://www.mapillary.com">Mapillary</a>';
+  $("show-street").onchange = () => {
+    const on = $("show-street").checked;
+    on ? streetLayer.addTo(map) : streetLayer.remove();
+    streetTip.remove();
+    map.attributionControl[on ? "addAttribution" : "removeAttribution"](credit);
+    showLegend();
+  };
+  $("show-street").onchange();
+}
 
 // The street-level image closest to a point of the map container, or null when the dots are hidden or out of reach.
 function nearestStreetImage(point) {
@@ -411,38 +378,299 @@ map.on("mousemove", event => {
   const image = nearestStreetImage(event.containerPoint);
   map.getContainer().style.cursor = image ? "pointer" : "";
   if (!image) { streetTip.remove(); return; }
-  streetTip.setLatLng(image.latlng).setContent(image.flights.length ? `Street-level image, flight ${image.flights.join(", ")}` : "Street-level image, outside drone flights").addTo(map);
+  streetTip.setLatLng(image.latlng).setContent(image.flights.length ? `Street photo, flight ${image.flights.join(", ")}: click to open` : "Street photo outside the flights: click to open").addTo(map);
 });
 map.on("mouseout", () => streetTip.remove());
 
-// Every Mapillary image as a dot; images inside a drone footprint are counted against that flight.
-function drawStreet(fc) {
-  const color = getComputedStyle(document.documentElement).getPropertyValue("--street");
-  fc.features.forEach(ft => {
-    const { sequence_id, url, flights } = ft.properties;
-    const [lng, lat] = ft.geometry.coordinates;
-    L.circleMarker([lat, lng], { pane: "street", interactive: false, radius: 3, color: "#ffffff", weight: 1, fillColor: color, fillOpacity: flights.length ? 1 : 0.45 })
-      .addTo(streetLayer);
-    streetById.set(ft.properties.image_id, { ...ft.properties, latlng: [lat, lng] });
-    flights.forEach(f => {
-      if (!streetByFlight.has(f)) streetByFlight.set(f, { images: 0, sequences: new Map() });
-      const entry = streetByFlight.get(f);
-      entry.images += 1;
-      if (!entry.sequences.has(sequence_id)) entry.sequences.set(sequence_id, url);
-    });
-  });
-  const credit = '<a href="https://www.mapillary.com">Mapillary</a>';
-  $("show-street").onchange = () => {
-    const on = $("show-street").checked;
-    on ? streetLayer.addTo(map) : streetLayer.remove();
-    streetTip.remove();
-    map.attributionControl[on ? "addAttribution" : "removeAttribution"](credit);
-    showLegend();
+/* Flights and orthophotos on the map */
+
+const footprints = L.layerGroup().addTo(map);
+const badges = L.layerGroup(), badgeDots = L.layerGroup();
+const outlineOf = new Map(); // flight number or other orthophoto id to its outline
+let orthophotos = L.layerGroup().addTo(map);
+const otherOrthophotos = L.layerGroup().addTo(map);
+const orthophotoOf = q => q.oam.map(o => o.id).join();
+
+function describeFlight(q, site, footprint) {
+  const number = Number(q.flight);
+  if (!footprint) throw new Error(`flight ${number} has no footprint in data.geojson`);
+  const counts = labelCount.get(number);
+  return {
+    ...q, number, site, footprint, counts, total: total(counts),
+    title: q.oam.map(o => o.title).join("; "),
+    place: site.label.replace(/, part \d+$/, ""),
+    street: streetByFlight.get(number),
   };
 }
 
-const streetById = new Map(); // image id to its properties in streetlevel.geojson
-let streetViewFlights = new Set(); // flights whose orthophoto and labels are shown with the open image
+// One outline and one number badge per orthophoto, since several flights can share one.
+function drawFootprints() {
+  const groups = new Map();
+  flights.forEach(q => groups.set(orthophotoOf(q), [...(groups.get(orthophotoOf(q)) || []), q]));
+  groups.forEach(group => {
+    const lead = group.reduce((a, b) => (b.total > a.total ? b : a));
+    const numbers = group.map(q => q.number).sort((a, b) => a - b);
+    const tip = `${numbers.length > 1 ? "Flights" : "Flight"} ${numbers.join(", ")}: ${lead.title}, ${plural(group.reduce((n, q) => n + q.total, 0), "label")}`;
+    const outline = L.geoJSON(lead.footprint, { style: { color: FLIGHT_COLOUR, weight: 2, fill: false } })
+      .on("click", event => { if (selected !== lead && !nearestStreetImage(map.mouseEventToContainerPoint(event.originalEvent))) select(lead); })
+      .addTo(footprints);
+    group.forEach(q => outlineOf.set(q.number, outline));
+    const centre = outline.getBounds().getCenter();
+    const badge = L.marker(centre, { icon: L.divIcon({ html: `<span class="num">${numbers.join(", ")}</span>`, iconSize: [0, 0] }), riseOnHover: true })
+      .bindTooltip(tip, { direction: "top", offset: [0, -10] }).on("click", () => select(lead)).addTo(badges);
+    group.forEach(q => { q.badge = badge; });
+    L.circleMarker(centre, { radius: 6, color: "#ffffff", weight: 2, fillColor: FLIGHT_COLOUR, fillOpacity: 1 })
+      .bindTooltip(tip).on("click", () => select(lead)).addTo(badgeDots);
+  });
+  map.on("zoomend", showBadges);
+}
+
+function showBadges() {
+  const near = map.getZoom() >= BADGE_ZOOM;
+  [[badges, near && !streetViewer], [badgeDots, !near && !streetViewer]].forEach(([layer, show]) => show ? layer.addTo(map) : layer.remove());
+  styleFootprints();
+}
+
+// Each other orthophoto with an outline and a name that opens it; the CC BY 4.0 licence asks for the maker's name.
+function drawOtherOrthophotos() {
+  OTHER_ORTHOPHOTOS.forEach(o => {
+    const credit = `<a href="${OAM_BROWSE(o.id)}">${o.title}</a> by ${o.producer}, <a href="${LICENCE}">CC BY 4.0</a>`;
+    L.tileLayer(OAM_TILES(o.id), { pane: "oam", maxZoom: 22, attribution: credit }).addTo(otherOrthophotos);
+    outlineOf.set(o.id, L.rectangle(o.bounds, { color: FLIGHT_COLOUR, weight: 2, fill: false, interactive: false }).addTo(footprints));
+    o.badge = L.marker(L.latLngBounds(o.bounds).getCenter(), { icon: L.divIcon({ html: `<span class="num other ${o.side}">${o.title}</span>`, iconSize: [0, 0] }) })
+      .bindTooltip(`${o.title}, orthophoto by ${o.producer}, ${plural(o.total, "label")}`).on("click", () => select(o)).addTo(map);
+  });
+}
+
+// Orthophotos of the given flights; later layers draw on top, so where flights overlap the most labelled one is seen.
+function drawOrthophotos(qs, target = null) {
+  if (!target) {
+    map.removeLayer(orthophotos);
+    orthophotos = L.layerGroup().addTo(map);
+    target = orthophotos;
+  }
+  const byLabels = [...qs].sort((a, b) => a.total - b.total);
+  new Set(byLabels.flatMap(q => q.oam.map(o => o.id))).forEach(id =>
+    L.tileLayer(OAM_TILES(id), { pane: "oam", maxZoom: 22, attribution: '<a href="https://openaerialmap.org">OpenAerialMap</a>' }).addTo(target));
+}
+
+// The selected outline and badge stand out; a hovered list item lights up its outline.
+function styleFootprints(hovered = null) {
+  outlineOf.forEach((outline, key) => {
+    const isSelected = selected !== null && key === keyOf(selected), isHovered = hovered !== null && key === keyOf(hovered);
+    outline.setStyle({ color: isSelected ? "#18181b" : FLIGHT_COLOUR, weight: isSelected || isHovered ? 3 : 2, opacity: selected && !isSelected && !isHovered ? 0.45 : 1 });
+  });
+  [...flights, ...OTHER_ORTHOPHOTOS].forEach(item =>
+    item.badge?.getElement()?.querySelector(".num").classList.toggle("selected", selected !== null && keyOf(item) === keyOf(selected)));
+}
+
+/* The panel */
+
+const searchText = item => [item.title, item.place, item.site?.label, item.folders, item.producer,
+  isFlight(item) ? `flight ${item.number} flight_${String(item.number).padStart(3, "0")}` : ""].join(" ").toLowerCase();
+function shownItems() {
+  const term = $("search").value.trim().toLowerCase();
+  return { shownFlights: flights.filter(q => searchText(q).includes(term)), shownOthers: OTHER_ORTHOPHOTOS.filter(o => searchText(o).includes(term)) };
+}
+
+function listItem(item) {
+  const button = Object.assign(el("button", "item"), { type: "button" });
+  const top = el("div", "top");
+  top.append(isFlight(item) ? el("span", "tag", `Flight ${item.number}`) : el("span", "tag other", "Other maker"), el("span", "total", plural(item.total, "label")));
+  const sub = isFlight(item)
+    ? [item.place, fullDate(item.start), has(item.gsd_cm_median) ? `${item.gsd_cm_median} cm/px` : ""].filter(Boolean).join(" · ")
+    : `Orthophoto by ${item.producer}, CC BY 4.0`;
+  button.append(top, el("div", "name", item.title), el("div", "sub", sub), classBar(item.counts));
+  button.onclick = () => select(item);
+  button.onmouseenter = () => styleFootprints(item);
+  button.onmouseleave = () => styleFootprints();
+  return button;
+}
+
+function renderList() {
+  const { shownFlights, shownOthers } = shownItems();
+  const list = $("list");
+  list.replaceChildren();
+  if (shownFlights.length) list.append(el("div", "listhead", `Flights · ${shownFlights.length}`), ...shownFlights.map(listItem));
+  if (shownOthers.length) list.append(el("div", "listhead", `Orthophotos by other makers · ${shownOthers.length}`), ...shownOthers.map(listItem));
+  if (!shownFlights.length && !shownOthers.length) list.append(el("div", "empty", "Nothing matches this search."));
+  const labels = [...shownFlights, ...shownOthers].reduce((n, item) => n + item.total, 0);
+  text($("count"), `${plural(shownFlights.length, "flight")} and ${plural(shownOthers.length, "other orthophoto")}, ${plural(labels, "label")}`);
+}
+
+function showOverview() {
+  if (streetViewer) closeStreetView();
+  selected = null;
+  damageKey = null;
+  $("detail").hidden = true;
+  $("browse").hidden = false;
+  $("list").hidden = false;
+  drawOrthophotos(flights);
+  styleFootprints();
+  showDamage();
+  const { shownFlights, shownOthers } = shownItems();
+  const bounds = [...shownFlights.map(q => outlineOf.get(q.number).getBounds()), ...shownOthers.map(o => L.latLngBounds(o.bounds))];
+  if (bounds.length) fit(bounds.flatMap(b => [b.getSouthWest(), b.getNorthEast()]));
+}
+
+function select(item) {
+  if (streetViewer) closeStreetView();
+  selected = item;
+  damageKey = keyOf(item);
+  $("browse").hidden = true;
+  $("list").hidden = true;
+  $("detail").hidden = false;
+  drawOrthophotos(isFlight(item) ? [item] : []);
+  styleFootprints();
+  showDamage();
+  zoomToSelected();
+  isFlight(item) ? renderFlight(item) : renderOther(item);
+  $("detail").scrollTop = 0;
+}
+
+const zoomToSelected = () => fit(isFlight(selected) ? outlineOf.get(selected.number).getBounds() : selected.bounds);
+
+function section(title, ...content) {
+  const box = el("div", "section");
+  box.append(el("h3", "", title), ...content);
+  return box;
+}
+
+function labelSection(counts) {
+  const classes = el("div", "classes");
+  Object.entries(DAMAGE).forEach(([kind, [name, color]]) =>
+    classes.append(Object.assign(el("i", "dot"), { style: `background:${color}` }), el("span", "", name), el("span", "count-cell", (counts[kind] || 0).toLocaleString("en-GB"))));
+  return section("Labels", el("div", "total-line", plural(total(counts), "label")), classBar(counts), classes);
+}
+
+function orthophotoSection(id, title, thumb) {
+  const box = el("div", "ortho"), info = el("div", "info"), actions = el("div", "actions");
+  if (thumb) {
+    const link = Object.assign(el("a"), { href: OAM_BROWSE(id), target: "_blank", rel: "noopener" });
+    link.append(Object.assign(el("img"), { src: thumb, alt: `Orthophoto ${title}`, loading: "lazy" }));
+    box.append(link);
+  }
+  const copy = Object.assign(el("button", "button small", "Copy TMS"), { type: "button" });
+  copy.onclick = copyText(copy, OAM_TILES(id));
+  const download = Object.assign(el("a", "button small", "Download GeoTIFF"), { target: "_blank", rel: "noopener", hidden: true });
+  fetch(OAM_ITEM(id)).then(r => r.json()).then(item => { download.href = item.assets.visual.href; download.hidden = false; });
+  actions.append(copy, download);
+  info.append(Object.assign(el("a", "", `${title} on OpenAerialMap`), { href: OAM_BROWSE(id), target: "_blank", rel: "noopener" }), actions);
+  box.append(info);
+  return section("Orthophoto", box);
+}
+
+function backButton() {
+  const back = Object.assign(el("button", "button small back", "‹ All flights"), { type: "button" });
+  back.onclick = showOverview;
+  return back;
+}
+
+function factList(rows) {
+  const list = el("dl", "facts");
+  rows.forEach(([label, value, wide]) => {
+    const box = el("div", wide ? "wide" : ""), dd = el("dd");
+    dd.append(...[value].flat());
+    box.append(el("dt", "", label), dd);
+    list.append(box);
+  });
+  return list;
+}
+
+function renderFlight(q) {
+  const head = el("div");
+  head.append(el("h2", "", q.title), el("p", "subtitle", `${q.place} · flight ${q.number} · ${fullDate(q.start)}, ${q.start.slice(11, 16)} to ${q.end.slice(11, 16)}`));
+
+  const actions = el("div", "actions");
+  if (q.street) {
+    const open = Object.assign(el("button", "button primary", "Open street view"), { type: "button" });
+    open.onclick = () => openStreetView(bestStreetImage(q).image_id);
+    actions.append(open);
+  }
+  const zoom = Object.assign(el("button", "button", "Zoom to flight"), { type: "button" });
+  zoom.onclick = zoomToSelected;
+  const footprint = Object.assign(el("button", "button", "Download footprint"), { type: "button" });
+  footprint.onclick = () => {
+    const blob = new Blob([JSON.stringify({ type: "FeatureCollection", features: [q.footprint] })], { type: "application/geo+json" });
+    const a = Object.assign(el("a"), { href: URL.createObjectURL(blob), download: `flight_${String(q.number).padStart(3, "0")}_footprint.geojson` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  actions.append(zoom, footprint);
+
+  const labels = labelSection(q.counts);
+  const sharing = flights.filter(o => o !== q && orthophotoOf(o) === orthophotoOf(q)).sort((a, b) => a.number - b.number);
+  if (sharing.length) {
+    const note = el("p", "note", "Labels are counted per flight. This orthophoto also holds the labels of flight ");
+    sharing.forEach((o, k) => {
+      const link = Object.assign(el("button", "link", String(o.number)), { type: "button" });
+      link.onclick = () => select(o);
+      note.append(k ? ", " : "", link);
+    });
+    note.append(".");
+    labels.append(note);
+  }
+
+  const facts = factList([
+    has(q.gsd_cm_median) && ["Ground resolution", `${q.gsd_cm_median} cm/px`],
+    has(q.height_m_median) && ["Flight height", `${Math.round(q.height_m_median)} m`],
+    has(q.pitch_deg_median) && ["Gimbal", `${Math.abs(q.pitch_deg_median)}°`],
+    has(q.forward_overlap_median) && ["Forward overlap", `${q.forward_overlap_median}%`],
+    ["Camera", [q.camera, has(q.megapixels) ? `${q.megapixels} MP` : "", `${q.focal_35mm} mm`].filter(Boolean).join(", ")],
+    !q.drone.startsWith("camera ") && ["Drone", q.drone],
+    ["Photos", `${q.mapping} used of ${q.images}`],
+    ["Site", q.site.label],
+  ].filter(Boolean));
+
+  const street = el("div");
+  if (q.street) {
+    street.append(el("div", "", `${plural(q.street.images, "photo")} in ${plural(q.street.sequences.size, "sequence")} cover this flight.`));
+    const links = el("div", "actions");
+    links.style.marginTop = "8px";
+    [...q.street.sequences.values()].forEach((url, k) =>
+      links.append(Object.assign(el("a", "button small", q.street.sequences.size === 1 ? "Sequence on Mapillary" : `Sequence ${k + 1} on Mapillary`), { href: url, target: "_blank", rel: "noopener" })));
+    street.append(links);
+  } else street.append(el("div", "note", "Street-level imagery is missing for this flight."));
+
+  const files = factList([
+    ...q.folders.split("; ").map(entry => {
+      const [, name, count] = entry.match(/^(.*) \((\d+)\)$/);
+      return ["Drive folder", [el("code", "chip", name), ` ${count} photos`], true];
+    }),
+    ["Local folder", el("code", "chip", `flights/flight_${String(q.number).padStart(3, "0")}`), true],
+  ]);
+
+  $("detail").replaceChildren(backButton(), head, actions, labels, orthophotoSection(q.oam[0].id, q.title, q.oam[0].thumb),
+    section("Flight", facts), section("Street level", street), section("Files", files));
+}
+
+function renderOther(o) {
+  const head = el("div"), subtitle = el("p", "subtitle", `Orthophoto by ${o.producer}, `);
+  subtitle.append(Object.assign(el("a", "", "CC BY 4.0"), { href: LICENCE, target: "_blank", rel: "noopener" }));
+  head.append(el("h2", "", o.title), subtitle);
+  const actions = el("div", "actions");
+  const zoom = Object.assign(el("button", "button", "Zoom to orthophoto"), { type: "button" });
+  zoom.onclick = zoomToSelected;
+  actions.append(zoom);
+  $("detail").replaceChildren(backButton(), head, actions, labelSection(o.counts), orthophotoSection(o.id, o.title, null),
+    section("Street level", el("div", "note", "Street-level photos cover the flights' roads only, so this orthophoto has none.")));
+}
+
+// The street photo of a flight with the most labels within 20 m, so street view opens where the damage is.
+function bestStreetImage(q) {
+  const circles = labelCircles.filter(c => c.key === q.number);
+  let best = null, most = -1;
+  streetById.forEach(image => {
+    if (!image.flights.includes(q.number)) return;
+    const near = circles.filter(c => map.distance(c.latlng, image.latlng) <= 20).length;
+    if (near > most) { best = image; most = near; }
+  });
+  return best;
+}
+
+/* Street view */
+
+let streetViewFlights = new Set(); // flights whose orthophoto and labels are shown with the open photo
 let comparedFlight = null; // the flight that orthophoto was chosen for
 let cameraShift = [0, 0]; // degrees of latitude and longitude the user dragged the camera by
 let streetViewer = null;
@@ -463,19 +691,19 @@ camera.on("dragend", () => {
   cameraShift = [lat - imageLat, lng - imageLng];
   markStreetLabels();
 });
-const STREET_LABEL_REACH = 60; // metres from the camera within which labels are drawn in the photo
+$("align").onchange = () => { map.setBearing($("align").checked ? -cameraHeading : 0); };
 
-// Labels near the camera as ground circles in the photo; positions on the orthophoto move back by the camera shift into the photo's frame.
+// Labels of the compared flight near the camera, as circles on the ground of the photo; positions move back by the camera shift into the photo's frame.
 function markStreetLabels() {
   const markers = streetViewer.getComponent("marker");
   markers.removeAll();
+  $("photokey").hidden = !$("show-damage").checked;
   if (!$("show-damage").checked) return;
-  const camera_ = camera.getLatLng();
-  markers.add(labelCircles.filter(label => map.distance(label.latlng, camera_) <= STREET_LABEL_REACH).map((label, k) =>
+  const cameraPosition = camera.getLatLng();
+  markers.add(labelCircles.filter(label => streetViewFlights.has(label.key) && map.distance(label.latlng, cameraPosition) <= STREET_LABEL_REACH).map((label, k) =>
     new mapillary.CircleMarker(`label-${k}`, { lat: label.latlng.lat - cameraShift[0], lng: label.latlng.lng - cameraShift[1] },
       { color: parseInt(label.color.slice(1), 16), opacity: 0.55, radius: label.radius })));
 }
-$("align").onchange = () => { map.setBearing($("align").checked ? -cameraHeading : 0); };
 
 // Put the camera at a street-level image's recorded position, moved by the user's shift.
 function placeCamera(lat, lng) {
@@ -484,14 +712,13 @@ function placeCamera(lat, lng) {
 }
 
 // Overlapping orthophotos can lie metres apart, so one flight is compared at a time:
-// the selected one, else the one already shown, else the nearest, labelled flights first.
+// the selected one, else the one already shown, else the one whose drone photos were nearest.
 function chooseComparedFlight(covering, latlng) {
-  const distance = q => Math.min(...allPoints.filter(p => p.k === "m" && p.f === Number(q.flight)).map(p => map.distance([p.la, p.lo], latlng)));
-  return covering.find(q => Number(q.flight) === damageFlight) || covering.find(q => q === comparedFlight)
-    || covering.map(q => [q, distance(q)]).sort(([a, near], [b, far]) => Boolean(b.damage) - Boolean(a.damage) || near - far)[0][0];
+  const distance = q => Math.min(...allPoints.filter(p => p.k === "m" && p.f === q.number).map(p => map.distance([p.la, p.lo], latlng)));
+  return covering.find(q => q === selected) || covering.find(q => q === comparedFlight)
+    || covering.map(q => [q, distance(q)]).sort(([, near], [, far]) => near - far)[0][0];
 }
 
-// Open a street-level image in compare mode; the map follows the viewer over the orthophoto and labels of one covering flight.
 function openStreetView(imageId) {
   if (!MAPILLARY_VIEWER_TOKEN) throw new Error("MAPILLARY_VIEWER_TOKEN is empty");
   if (streetViewer) closeStreetView();
@@ -507,16 +734,19 @@ function openStreetView(imageId) {
   streetViewer = new mapillary.Viewer({ accessToken: MAPILLARY_VIEWER_TOKEN, container: "mly", imageId, component: { cover: false, marker: true } });
   streetViewer.on("image", event => followStreetImage(event.image));
   streetViewer.on("bearing", event => pointCamera(event.bearing));
+  showBadges();
+  showLegend();
+  if (window.matchMedia("(max-width: 760px)").matches) $("streetview").scrollIntoView({ behavior: "smooth" });
 }
 
+// The map follows the viewer over the orthophoto and labels of one covering flight.
 function followStreetImage(image) {
   // A drag still under way belongs to the previous image, so it is dropped.
   camera.dragging.disable();
   camera.dragging.enable();
   const { lat, lng } = image.lngLat;
   const known = streetById.get(image.id);
-  const covering = everyFlight.filter(q => known && known.flights.includes(Number(q.flight)) && (q.oam || []).length);
-  const orthophotoOf = q => q.oam.map(o => o.id).join();
+  const covering = flights.filter(q => known && known.flights.includes(q.number));
   let shown = [];
   if (covering.length) {
     const chosen = chooseComparedFlight(covering, [lat, lng]);
@@ -524,9 +754,8 @@ function followStreetImage(image) {
     comparedFlight = chosen;
     shown = covering.filter(q => orthophotoOf(q) === orthophotoOf(chosen));
   }
-  streetViewFlights = new Set(shown.map(q => Number(q.flight)));
-  const named = shown.length ? [...streetViewFlights] : known ? known.flights : [];
-  text($("streetview-title"), named.length ? `Street level, flight ${named.join(", ")}` : "Street level, outside drone flights");
+  streetViewFlights = new Set(shown.map(q => q.number));
+  text($("streetview-title"), shown.length ? `${shown[0].title} · flight ${shown.map(q => q.number).join(", ")}` : "Outside the labelled flights");
   $("streetview-link").href = known ? known.url : `https://www.mapillary.com/app/?pKey=${image.id}&focus=photo`;
   streetOrthophotos.clearLayers();
   drawOrthophotos(shown, streetOrthophotos);
@@ -549,198 +778,49 @@ function closeStreetView() {
   streetOrthophotos.clearLayers();
   orthophotos.addTo(map);
   streetViewFlights = new Set();
-  drawn = null; // the next flight picked redraws its site, which moves the map there
+  showBadges();
   showDamage();
 }
-$("streetview-close").onclick = closeStreetView;
-document.addEventListener("keydown", event => { if (event.key === "Escape" && streetViewer) closeStreetView(); });
+$("streetview-close").onclick = () => { closeStreetView(); selected ? zoomToSelected() : showOverview(); };
+document.addEventListener("keydown", event => { if (event.key === "Escape" && streetViewer) $("streetview-close").click(); });
 
+/* Start */
 
-// Filtered flights as tracks over their orthophotos and the other makers' ones, which the view takes in unless a site is searched for.
-function drawOverview(qs, select, withOthers) {
-  drawn = null;
-  map.removeLayer(layer);
-  layer = L.layerGroup().addTo(map);
-  $("detail").hidden = true;
-  damageFlight = null;
-  showDamage();
-  text($("title"), `All flights, ${qs.length} shown`);
-  drawOthers(null);
-  drawOrthophotos(qs);
-  drawOtherOrthophotos();
-  const bounds = [];
-  qs.forEach(q => bounds.push(...drawTrack(q, layer, select)));
-  if (withOthers && qs.length) OTHER_ORTHOPHOTOS.forEach(o => bounds.push(...o.bounds));
-  if (bounds.length) fit(bounds);
+function summarise(damage) {
+  const orthophotoCount = new Set(flights.map(orthophotoOf)).size + OTHER_ORTHOPHOTOS.length;
+  const resolution = flights.map(q => Number(q.gsd_cm_median)).filter(Boolean);
+  const figures = [
+    [flights.length, "flights"],
+    [orthophotoCount, "orthophotos"],
+    [damage.features.length.toLocaleString("en-GB"), "labels"],
+    [`${Math.min(...resolution)} to ${Math.max(...resolution)} cm/px`, "ground resolution"],
+  ];
+  $("figures").replaceChildren(...figures.map(([value, name]) => { const box = el("div"); box.append(el("dd", "", value), el("dt", "", name)); return box; }));
+  const days = flights.map(q => q.start).sort();
+  text($("period"), `Drone flights from ${fullDate(days[0])} to ${fullDate(days[days.length - 1])}`);
 }
 
-// Each other orthophoto with a name marker that zooms to it; the CC BY 4.0 licence asks for the maker's name.
-function drawOtherOrthophotos() {
-  OTHER_ORTHOPHOTOS.forEach(o => {
-    const credit = `<a href="${OAM_BROWSE(o.id)}">${o.title}</a> by ${o.producer}, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>`;
-    L.tileLayer(OAM_TILES(o.id), { pane: "oam", maxZoom: 22, attribution: credit }).addTo(orthophotos);
-    L.marker(L.latLngBounds(o.bounds).getCenter(), { icon: L.divIcon({ html: `<span class="num orthoname ${o.side}">${o.title}</span>`, iconSize: [0, 0] }) })
-      .bindTooltip(`${o.title}, orthophoto by ${o.producer}`).on("click", () => fit(o.bounds)).addTo(layer);
+Promise.all(["data.json", "data.geojson", "roadsurfacedamage_drone.geojson", "streetlevel.geojson"].map(url =>
+  fetch(url).then(response => { if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`); return response.json(); })))
+  .then(([data, footprintFile, damage, street]) => {
+    drawDamage(damage);
+    drawStreet(street);
+    allPoints = data.points;
+    const footprintOf = new Map(footprintFile.features.map(ft => [ft.properties.flight, ft]));
+    flights = data.sites.flatMap(site => site.qa.filter(q => labelCount.has(Number(q.flight))).map(q => describeFlight(q, site, footprintOf.get(Number(q.flight)))))
+      .sort((a, b) => b.start.localeCompare(a.start));
+    OTHER_ORTHOPHOTOS.forEach(o => { o.counts = labelCount.get(o.id); o.total = total(o.counts); });
+    summarise(damage);
+    $("photokey").replaceChildren(...damageKeyItems());
+    const copy = $("copy-tms");
+    copy.onclick = copyText(copy, MERGED_TILES([...new Set(flights.flatMap(q => q.oam.map(o => o.id)))].concat(OTHER_ORTHOPHOTOS.map(o => o.id))));
+    drawFootprints();
+    drawOtherOrthophotos();
+    showBadges();
+    renderList();
+    $("search").oninput = () => { renderList(); showOverview(); };
+    showOverview();
   });
-}
-
-// One flight as a track with its number; returns the track points.
-function drawTrack(q, target, select) {
-  const f = Number(q.flight);
-  const shots = allPoints.filter(p => p.s === q.site.site && p.f === f);
-  const mapping = shots.filter(p => p.k === "m");
-  const track = (mapping.length > 1 ? mapping : shots).map(p => [p.la, p.lo]);
-  if (!track.length) return track;
-  const color = getComputedStyle(document.documentElement).getPropertyValue("--good");
-  const tip = `Flight ${f}, ${q.label}: ${q.damage} labels`;
-  L.polyline(track, { color, weight: 4, opacity: 0.8 }).bindTooltip(tip).on("click", event => { if (!nearestStreetImage(event.containerPoint)) select(f); }).addTo(target);
-  L.marker(track[0], { icon: L.divIcon({ html: `<span class="num">${f}</span>`, iconSize: [30, 20], iconAnchor: [15, 26] }), riseOnHover: true })
-    .bindTooltip(tip).on("click", () => select(f)).addTo(target);
-  return track;
-}
-
-let orthophotos = L.layerGroup().addTo(map);
-
-// Published orthophotos of the given flights: every filtered flight in the overview, one when selected.
-// Later layers draw on top, so where flights overlap the one with the most labels is seen under them.
-function drawOrthophotos(qs, target = null) {
-  if (!target) {
-    map.removeLayer(orthophotos);
-    orthophotos = L.layerGroup().addTo(map);
-    target = orthophotos;
-  }
-  const byLabels = [...qs].sort((a, b) => a.damage - b.damage);
-  new Set(byLabels.flatMap(q => (q.oam || []).map(o => o.id))).forEach(id =>
-    L.tileLayer(OAM_TILES(id), { pane: "oam", maxZoom: 22, attribution: '<a href="https://openaerialmap.org">OpenAerialMap</a>' }).addTo(target));
-}
-
-let everyFlight = [];
-let selectFlight = null;
-let others = L.layerGroup().addTo(map);
-
-// With a flight selected and "Show other flights" ticked, draw the flights of every other site.
-function drawOthers(q) {
-  map.removeLayer(others);
-  others = L.layerGroup().addTo(map);
-  $("others").hidden = !q;
-  if (!q || !$("show-others").checked) return;
-  everyFlight.filter(o => o.site !== q.site).forEach(o => drawTrack(o, others, selectFlight));
-}
-
-let drawn = null;
-const flightColor = new Map();
-
-// Draw every flight of a site, with its published orthophotos underneath.
-function drawSite(site) {
-  drawn = site;
-  map.removeLayer(layer);
-  layer = L.layerGroup().addTo(map);
-  const sitePoints = allPoints.filter(p => p.s === site.site);
-  site.qa.slice().sort((a, b) => a.start.localeCompare(b.start)).forEach((q, k) => flightColor.set(Number(q.flight), COLORS[k % COLORS.length]));
-  drawSite.groups = new Map();
-  site.qa.forEach(q => {
-    const f = Number(q.flight);
-    const color = flightColor.get(f);
-    const g = L.layerGroup().addTo(layer);
-    const shots = sitePoints.filter(p => p.f === f);
-    const mapping = shots.filter(p => p.k === "m");
-    if (mapping.length > 1) L.polyline(mapping.map(p => [p.la, p.lo]), { color, weight: 2, opacity: 0.6 }).addTo(g);
-    shots.forEach(p => {
-      const aside = p.k !== "m";
-      L.circleMarker([p.la, p.lo], { radius: aside ? 3 : 4, color: aside ? "#9ca3af" : color, fillOpacity: 0.9, weight: 1 })
-        .bindTooltip(`${p.n} ${p.t}<br>${p.h ?? ""} m, ${p.p !== undefined ? Math.abs(p.p) : ""}°, ${p.g ?? ""} cm/px` +
-          (p.ov !== undefined ? `, overlap ${p.ov}%` : "") + (aside ? "<br>set aside" : ""))
-        .addTo(g);
-    });
-    if (shots.length) {
-      L.marker([shots[0].la, shots[0].lo], {
-        icon: L.divIcon({ html: `<span class="num">${f}</span>`, iconSize: [30, 20], iconAnchor: [15, 26] }),
-        riseOnHover: true,
-      }).on("click", () => selectFlight(f)).addTo(g);
-    }
-    drawSite.groups.set(f, g);
-  });
-  if (sitePoints.length) fit(sitePoints.map(p => [p.la, p.lo]));
-}
-
-function showFlight(q) {
-  const f = Number(q.flight);
-  if (drawn !== q.site) drawSite(q.site);
-  text($("title"), `${q.label}, flight ${f}`);
-  drawOthers(q);
-  drawOrthophotos([q]);
-  drawSite.groups.forEach((g, key) => g.eachLayer(l => l.setStyle?.({ opacity: key === f ? 1 : 0.15, fillOpacity: key === f ? 0.9 : 0.1 })));
-  const detail = $("detail");
-  detail.hidden = false;
-  detail.innerHTML = `<div class="head"><b>Flight ${f}</b><span class="meta"></span></div>` +
-    `<div class="oams"></div><p class="damage"></p><p class="streetbox"></p><dl class="facts"></dl>`;
-  damageFlight = f;
-  showDamage();
-  const counts = damageCount.get(f), damageBox = detail.querySelector(".damage");
-  if (counts) {
-    damageBox.append(text(document.createElement("b"), `Labels: ${q.damage}`));
-    Object.entries(DAMAGE).filter(([kind]) => counts[kind]).forEach(([kind, [name, color]]) => {
-      const span = document.createElement("span");
-      span.append(Object.assign(document.createElement("i"), { className: "swatch", style: `background:${color}` }), `${name} ${counts[kind]}`);
-      damageBox.append(span);
-    });
-  }
-  const street = streetByFlight.get(f), streetBox = detail.querySelector(".streetbox");
-  if (street) {
-    streetBox.append(text(document.createElement("b"), `Street level: ${street.images} image${street.images === 1 ? "" : "s"} in ${street.sequences.size} sequence${street.sequences.size === 1 ? "" : "s"}`));
-    [...street.sequences.values()].forEach((url, k) =>
-      streetBox.append(text(Object.assign(document.createElement("a"), { href: url, target: "_blank", rel: "noopener" }),
-        street.sequences.size === 1 ? "Open on Mapillary" : `Sequence ${k + 1} on Mapillary`)));
-  } else text(streetBox, "Street level: none");
-  text(detail.querySelector(".meta"), `${q.start.slice(0, 10)}, ${q.start.slice(11, 16)} to ${q.end.slice(11, 16)}`);
-  (q.oam || []).forEach(o => {
-    const box = Object.assign(document.createElement("div"), { className: "oam" });
-    const link = () => Object.assign(document.createElement("a"), { href: OAM_BROWSE(o.id), target: "_blank", rel: "noopener" });
-    const thumb = link();
-    thumb.append(Object.assign(document.createElement("img"), { src: o.thumb, alt: `Orthophoto ${o.title}`, loading: "lazy" }));
-    const copy = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy TMS", title: OAM_TILES(o.id) });
-    copy.onclick = copyText(copy, OAM_TILES(o.id));
-    const download = Object.assign(document.createElement("a"), { textContent: "Download GeoTIFF", target: "_blank", rel: "noopener", hidden: true });
-    fetch(OAM_ITEM(o.id)).then(r => r.json()).then(item => { download.href = item.assets.visual.href; download.hidden = false; });
-    const footprint = Object.assign(document.createElement("button"), { type: "button", textContent: "Download footprint" });
-    footprint.onclick = () => fetch("data.geojson").then(r => r.json()).then(fc => {
-      const features = fc.features.filter(ft => ft.properties.flight === Number(q.flight));
-      if (!features.length) throw new Error(`flight ${q.flight} is not in data.geojson`);
-      const blob = new Blob([JSON.stringify({ type: "FeatureCollection", features })], { type: "application/geo+json" });
-      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `flight_${String(q.flight).padStart(3, "0")}_footprint.geojson` });
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    }).catch(() => { footprint.textContent = "Footprint unavailable"; });
-    const actions = Object.assign(document.createElement("div"), { className: "actions" });
-    actions.append(copy, download, footprint);
-    const info = Object.assign(document.createElement("div"), { className: "info" });
-    info.append(text(link(), `Processed: ${o.title} on OpenAerialMap`), actions);
-    box.append(thumb, info);
-    detail.querySelector(".oams").append(box);
-  });
-  const facts = detail.querySelector(".facts");
-  const fact = (label, ...values) => {
-    const box = document.createElement("div");
-    if (label.endsWith("folder")) box.className = "wide";
-    const dd = document.createElement("dd");
-    dd.append(...values);
-    box.append(text(document.createElement("dt"), label), dd);
-    facts.append(box);
-  };
-  if (q.title) fact("Site", q.site.label);
-  q.folders.split("; ").forEach(entry => {
-    const [, name, count] = entry.match(/^(.*) \((\d+)\)$/);
-    fact("Drive folder", text(Object.assign(document.createElement("code"), { className: "chip" }), name), ` ${count} photos`);
-  });
-  fact("Local folder", text(Object.assign(document.createElement("code"), { className: "chip" }), `flights/flight_${String(f).padStart(3, "0")}`));
-  fact("Drone", q.drone);
-  fact("Camera", `${q.camera}, ${q.focal_35mm} mm`);
-  fact("Photos used", `${q.mapping} of ${q.images}`);
-  if (q.gsd_cm_median) fact("Ground resolution", `${q.gsd_cm_median} cm/px`);
-  if (has(q.height_m_median)) fact("Height", `${Math.round(q.height_m_median)} m`);
-  if (has(q.pitch_deg_median)) fact("Gimbal", `${Math.abs(q.pitch_deg_median)}°`);
-  if (has(q.forward_overlap_median)) fact("Forward overlap", `${q.forward_overlap_median}%`);
-}
   </script>
 </body>
 </html>
