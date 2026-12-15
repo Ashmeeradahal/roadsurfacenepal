@@ -199,7 +199,7 @@ const OTHER_ORTHOPHOTOS = [
 const LICENCE = "https://creativecommons.org/licenses/by/4.0/";
 
 const $ = id => document.getElementById(id);
-const has = v => v !== undefined && v !== null && v !== "";
+const has = value => value !== undefined && value !== null && value !== "";
 const el = (tag, className, content) => {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -208,8 +208,8 @@ const el = (tag, className, content) => {
 };
 const text = (node, value) => { node.textContent = value; return node; };
 const plural = (n, word) => `${n.toLocaleString("en-GB")} ${word}${n === 1 ? "" : "s"}`;
-const fullDate = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-const total = counts => Object.values(counts).reduce((a, b) => a + b, 0);
+const fullDate = date => new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const total = counts => Object.values(counts).reduce((sum, count) => sum + count, 0);
 const isFlight = item => item.number !== undefined;
 const keyOf = item => isFlight(item) ? item.number : item.id;
 // The button's first text node is its label, so a description in <small> stays in place.
@@ -407,7 +407,7 @@ function drawFootprints() {
   const groups = new Map();
   flights.forEach(flight => groups.set(orthophotoOf(flight), [...(groups.get(orthophotoOf(flight)) || []), flight]));
   groups.forEach(group => {
-    const lead = group.reduce((a, b) => (b.total > a.total ? b : a));
+    const lead = group.reduce((best, flight) => (flight.total > best.total ? flight : best));
     const numbers = group.map(flight => flight.number).sort((a, b) => a - b);
     const tip = `${numbers.length > 1 ? "Flights" : "Flight"} ${numbers.join(", ")}: ${lead.title}, ${plural(group.reduce((n, flight) => n + flight.total, 0), "label")}`;
     const outline = L.geoJSON(lead.footprint, { style: { color: FLIGHT_COLOUR, weight: 2, fill: false } })
@@ -513,7 +513,7 @@ function showOverview() {
 function fitShown() {
   const { shownFlights, shownOthers } = shownItems();
   const bounds = [...shownFlights.map(flight => outlineOf.get(flight.number).getBounds()), ...shownOthers.map(other => L.latLngBounds(other.bounds))];
-  if (bounds.length) fit(bounds.flatMap(b => [b.getSouthWest(), b.getNorthEast()]));
+  if (bounds.length) fit(bounds.flatMap(box => [box.getSouthWest(), box.getNorthEast()]));
 }
 
 function select(item) {
@@ -555,7 +555,7 @@ function orthophotoSection(id, title, thumb) {
   const copy = Object.assign(el("button", "button small", "Copy TMS"), { type: "button" });
   copy.onclick = copyText(copy, OAM_TILES(id));
   const download = Object.assign(el("a", "button small", "Download GeoTIFF"), { target: "_blank", rel: "noopener", hidden: true });
-  fetch(OAM_ITEM(id)).then(r => r.json()).then(item => { download.href = item.assets.visual.href; download.hidden = false; });
+  fetch(OAM_ITEM(id)).then(response => response.json()).then(item => { download.href = item.assets.visual.href; download.hidden = false; });
   actions.append(copy, download);
   info.append(Object.assign(el("a", "", `${title} on OpenAerialMap`), { href: OAM_BROWSE(id), target: "_blank", rel: "noopener" }), actions);
   box.append(info);
@@ -594,9 +594,9 @@ function renderFlight(flight) {
   const footprint = Object.assign(el("button", "button", "Download footprint"), { type: "button" });
   footprint.onclick = () => {
     const blob = new Blob([JSON.stringify({ type: "FeatureCollection", features: [flight.footprint] })], { type: "application/geo+json" });
-    const a = Object.assign(el("a"), { href: URL.createObjectURL(blob), download: `flight_${String(flight.number).padStart(3, "0")}_footprint.geojson` });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    const anchor = Object.assign(el("a"), { href: URL.createObjectURL(blob), download: `flight_${String(flight.number).padStart(3, "0")}_footprint.geojson` });
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
   };
   actions.append(zoom, footprint);
 
@@ -814,10 +814,10 @@ Promise.all(["data.json", "data.geojson", "roadsurfacedamage_drone.geojson", "st
     OTHER_ORTHOPHOTOS.forEach(other => { other.counts = labelCount.get(other.id); other.total = total(other.counts); });
     summarise(damage);
     $("photokey").replaceChildren(...damageKeyItems());
-    const copy = $("copy-tms");
-    copy.onclick = copyText(copy, MERGED_TILES([...new Set(flights.flatMap(flight => flight.oam.map(orthophoto => orthophoto.id)))].concat(OTHER_ORTHOPHOTOS.map(other => other.id))));
     drawFootprints();
     drawOrthophotos();
+    const copy = $("copy-tms");
+    copy.onclick = copyText(copy, MERGED_TILES([...orthophotoLayers.keys(), ...OTHER_ORTHOPHOTOS.map(other => other.id)]));
     drawOtherOrthophotos();
     showBadges();
     renderList();
