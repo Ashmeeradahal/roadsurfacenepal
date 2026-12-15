@@ -183,7 +183,7 @@ const DAMAGE = { potholes: ["Pothole", "#f2a600"], edge_break: ["Edge break", "#
 // Website-only Mapillary client token with READ scope; MapillaryJS needs it in the browser.
 const MAPILLARY_VIEWER_TOKEN = "MLY|29697285536622537|46cda0ecbe0eaa2b291f94bac76eebf9";
 const BOX_ZOOM = 19; // labels are about 1 m across: dots below this zoom, boxes from it
-const BADGE_ZOOM = 12; // flight numbers from this zoom, plain dots below it where numbers would overlap
+const BADGE_ZOOM = 12; // flight numbers and label dots from this zoom; below it, one dot per orthophoto, as numbers would overlap
 const STREET_LABEL_REACH = 50; // MapillaryJS draws markers within 50 m of the photo by default
 const FLIGHT_COLOUR = "#15803d";
 const OAM_BROWSE = id => `https://imagery.hotosm.org/browse?selected_id=${id}`;
@@ -253,7 +253,7 @@ let damageKey = null; // the open flight or other orthophoto whose labels are sh
 // Labels carry a flight number, or null on another maker's orthophoto, which imagery_url names.
 function labelKey(properties) {
   if (properties.flight !== null) return properties.flight;
-  const other = OTHER_ORTHOPHOTOS.find(o => properties.imagery_url.includes(o.id));
+  const other = OTHER_ORTHOPHOTOS.find(other => properties.imagery_url.includes(other.id));
   if (!other) throw new Error(`label ${properties.tile_id} has no flight and an unlisted orthophoto`);
   return other.id;
 }
@@ -263,33 +263,33 @@ function circlesAlong(ring, color, key) {
   const [lng0, lat0] = ring[0], east = 111320 * Math.cos(lat0 * Math.PI / 180), north = 110540;
   const points = ring.map(([lng, lat]) => [(lng - lng0) * east, (lat - lat0) * north]);
   let axis = null, longest = 0;
-  points.slice(1).forEach((p, k) => {
-    const q = points[k], side = Math.hypot(p[0] - q[0], p[1] - q[1]);
-    if (side > longest) { longest = side; axis = [(p[0] - q[0]) / side, (p[1] - q[1]) / side]; }
+  points.slice(1).forEach((point, index) => {
+    const previous = points[index], side = Math.hypot(point[0] - previous[0], point[1] - previous[1]);
+    if (side > longest) { longest = side; axis = [(point[0] - previous[0]) / side, (point[1] - previous[1]) / side]; }
   });
   if (!axis) return [];
-  const along = points.map(p => p[0] * axis[0] + p[1] * axis[1]), across = points.map(p => p[1] * axis[0] - p[0] * axis[1]);
+  const along = points.map(point => point[0] * axis[0] + point[1] * axis[1]), across = points.map(point => point[1] * axis[0] - point[0] * axis[1]);
   const start = Math.min(...along), length = Math.max(...along) - start;
   const low = Math.min(...across), width = Math.max(...across) - low, middle = low + width / 2;
   const count = Math.max(1, Math.round(length / Math.max(width, 0.2)));
-  return Array.from({ length: count }, (_, k) => {
-    const s = start + length * (k + 0.5) / count;
-    const x = axis[0] * s - axis[1] * middle, y = axis[1] * s + axis[0] * middle;
+  return Array.from({ length: count }, (_, index) => {
+    const position = start + length * (index + 0.5) / count;
+    const x = axis[0] * position - axis[1] * middle, y = axis[1] * position + axis[0] * middle;
     return { latlng: L.latLng(lat0 + y / north, lng0 + x / east), color, radius: Math.min(1, Math.max(0.15, width / 2)), key };
   });
 }
 
-function drawDamage(fc) {
-  fc.features.forEach(ft => {
-    const key = labelKey(ft.properties), kind = ft.properties.damage, color = DAMAGE[kind][1];
+function drawDamage(collection) {
+  collection.features.forEach(feature => {
+    const key = labelKey(feature.properties), kind = feature.properties.damage, color = DAMAGE[kind][1];
     const counts = labelCount.get(key) || {};
     counts[kind] = (counts[kind] || 0) + 1;
     labelCount.set(key, counts);
     if (!damageLayers.has(key)) damageLayers.set(key, { dots: L.layerGroup(), boxes: L.layerGroup() });
-    const g = damageLayers.get(key);
-    const box = L.geoJSON(ft, { pane: "damage", interactive: false, style: { color, weight: 2.5, fill: false } }).addTo(g.boxes);
-    L.circleMarker(box.getBounds().getCenter(), { pane: "damage", interactive: false, radius: 5, color: "#ffffff", weight: 1.5, fillColor: color, fillOpacity: 1 }).addTo(g.dots);
-    labelCircles.push(...circlesAlong(ft.geometry.coordinates[0], color, key));
+    const layers = damageLayers.get(key);
+    const box = L.geoJSON(feature, { pane: "damage", interactive: false, style: { color, weight: 2.5, fill: false } }).addTo(layers.boxes);
+    L.circleMarker(box.getBounds().getCenter(), { pane: "damage", interactive: false, radius: 5, color: "#ffffff", weight: 1.5, fillColor: color, fillOpacity: 1 }).addTo(layers.dots);
+    labelCircles.push(...circlesAlong(feature.geometry.coordinates[0], color, key));
   });
   $("show-damage").onchange = () => { showDamage(); if (streetViewer) markStreetLabels(); };
   map.on("zoomend", showDamage);
@@ -297,10 +297,10 @@ function drawDamage(fc) {
 
 // Labels of the open item, or of everything in the overview, or of the compared flight in street view.
 function showDamage() {
-  const on = $("show-damage").checked, zoomedIn = map.getZoom() >= BOX_ZOOM;
-  damageLayers.forEach((g, key) => {
+  const on = $("show-damage").checked, zoom = map.getZoom(), zoomedIn = zoom >= BOX_ZOOM;
+  damageLayers.forEach((layers, key) => {
     const shown = on && (streetViewer ? streetViewFlights.has(key) : damageKey === null || key === damageKey);
-    [[g.dots, shown && !zoomedIn], [g.boxes, shown && zoomedIn]].forEach(([layer, show]) => show ? layer.addTo(map) : layer.remove());
+    [[layers.dots, shown && !zoomedIn && zoom >= BADGE_ZOOM], [layers.boxes, shown && zoomedIn]].forEach(([layer, show]) => show ? layer.addTo(map) : layer.remove());
   });
   showLegend();
 }
@@ -319,7 +319,7 @@ const damageKeyItems = () => Object.values(DAMAGE).map(([name, color]) => keyIte
 function showLegend() {
   const legend = $("legend");
   legend.replaceChildren();
-  if (!streetViewer) legend.append(keyItem(el("i", "outline"), "Flight footprint"));
+  legend.append(keyItem(el("i", "outline"), "Flight footprint"));
   if ($("show-street").checked) legend.append(keyItem(Object.assign(el("i", "dot"), { style: "background:var(--street)" }), "Street photo"));
   if ($("show-damage").checked) legend.append(...damageKeyItems());
   $("hint").hidden = !$("show-street").checked;
@@ -333,16 +333,16 @@ const streetLayer = L.layerGroup();
 const STREET_REACH = 13; // pixels from a dot's centre that still count as on it, as the dots are drawn small
 const streetTip = L.tooltip({ direction: "top", offset: [0, -6] });
 
-function drawStreet(fc) {
+function drawStreet(collection) {
   const color = getComputedStyle(document.documentElement).getPropertyValue("--street");
-  fc.features.forEach(ft => {
-    const { sequence_id, url, flights: covering } = ft.properties;
-    const [lng, lat] = ft.geometry.coordinates;
+  collection.features.forEach(feature => {
+    const { sequence_id, url, flights: covering } = feature.properties;
+    const [lng, lat] = feature.geometry.coordinates;
     L.circleMarker([lat, lng], { pane: "street", interactive: false, radius: 3.5, color: "#ffffff", weight: 1, fillColor: color, fillOpacity: covering.length ? 1 : 0.45 }).addTo(streetLayer);
-    streetById.set(ft.properties.image_id, { ...ft.properties, latlng: [lat, lng] });
-    covering.forEach(f => {
-      if (!streetByFlight.has(f)) streetByFlight.set(f, { images: 0, sequences: new Map() });
-      const entry = streetByFlight.get(f);
+    streetById.set(feature.properties.image_id, { ...feature.properties, latlng: [lat, lng] });
+    covering.forEach(number => {
+      if (!streetByFlight.has(number)) streetByFlight.set(number, { images: 0, sequences: new Map() });
+      const entry = streetByFlight.get(number);
       entry.images += 1;
       if (!entry.sequences.has(sequence_id)) entry.sequences.set(sequence_id, url);
     });
@@ -385,19 +385,19 @@ map.on("mouseout", () => streetTip.remove());
 /* Flights and orthophotos on the map */
 
 const footprints = L.layerGroup().addTo(map);
-const badges = L.layerGroup(), badgeDots = L.layerGroup();
+const badges = L.layerGroup(), badgeDots = L.layerGroup(), otherNames = L.layerGroup();
 const outlineOf = new Map(); // flight number or other orthophoto id to its outline
 let orthophotos = L.layerGroup().addTo(map);
 const otherOrthophotos = L.layerGroup().addTo(map);
-const orthophotoOf = q => q.oam.map(o => o.id).join();
+const orthophotoOf = flight => flight.oam.map(other => other.id).join();
 
-function describeFlight(q, site, footprint) {
-  const number = Number(q.flight);
+function describeFlight(flight, site, footprint) {
+  const number = Number(flight.flight);
   if (!footprint) throw new Error(`flight ${number} has no footprint in data.geojson`);
   const counts = labelCount.get(number);
   return {
-    ...q, number, site, footprint, counts, total: total(counts),
-    title: q.oam.map(o => o.title).join("; "),
+    ...flight, number, site, footprint, counts, total: total(counts),
+    title: flight.oam.map(other => other.title).join("; "),
     place: site.label.replace(/, part \d+$/, ""),
     street: streetByFlight.get(number),
   };
@@ -406,19 +406,19 @@ function describeFlight(q, site, footprint) {
 // One outline and one number badge per orthophoto, since several flights can share one.
 function drawFootprints() {
   const groups = new Map();
-  flights.forEach(q => groups.set(orthophotoOf(q), [...(groups.get(orthophotoOf(q)) || []), q]));
+  flights.forEach(flight => groups.set(orthophotoOf(flight), [...(groups.get(orthophotoOf(flight)) || []), flight]));
   groups.forEach(group => {
     const lead = group.reduce((a, b) => (b.total > a.total ? b : a));
-    const numbers = group.map(q => q.number).sort((a, b) => a - b);
-    const tip = `${numbers.length > 1 ? "Flights" : "Flight"} ${numbers.join(", ")}: ${lead.title}, ${plural(group.reduce((n, q) => n + q.total, 0), "label")}`;
+    const numbers = group.map(flight => flight.number).sort((a, b) => a - b);
+    const tip = `${numbers.length > 1 ? "Flights" : "Flight"} ${numbers.join(", ")}: ${lead.title}, ${plural(group.reduce((n, flight) => n + flight.total, 0), "label")}`;
     const outline = L.geoJSON(lead.footprint, { style: { color: FLIGHT_COLOUR, weight: 2, fill: false } })
       .on("click", event => { if (selected !== lead && !nearestStreetImage(map.mouseEventToContainerPoint(event.originalEvent))) select(lead); })
       .addTo(footprints);
-    group.forEach(q => outlineOf.set(q.number, outline));
+    group.forEach(flight => outlineOf.set(flight.number, outline));
     const centre = outline.getBounds().getCenter();
     const badge = L.marker(centre, { icon: L.divIcon({ html: `<span class="num">${numbers.join(", ")}</span>`, iconSize: [0, 0] }), riseOnHover: true })
       .bindTooltip(tip, { direction: "top", offset: [0, -10] }).on("click", () => select(lead)).addTo(badges);
-    group.forEach(q => { q.badge = badge; });
+    group.forEach(flight => { flight.badge = badge; });
     L.circleMarker(centre, { radius: 6, color: "#ffffff", weight: 2, fillColor: FLIGHT_COLOUR, fillOpacity: 1 })
       .bindTooltip(tip).on("click", () => select(lead)).addTo(badgeDots);
   });
@@ -427,18 +427,18 @@ function drawFootprints() {
 
 function showBadges() {
   const near = map.getZoom() >= BADGE_ZOOM;
-  [[badges, near && !streetViewer], [badgeDots, !near && !streetViewer]].forEach(([layer, show]) => show ? layer.addTo(map) : layer.remove());
+  [[badges, near && !streetViewer], [badgeDots, !near && !streetViewer], [otherNames, !streetViewer]].forEach(([layer, show]) => show ? layer.addTo(map) : layer.remove());
   styleFootprints();
 }
 
 // Each other orthophoto with an outline and a name that opens it; the CC BY 4.0 licence asks for the maker's name.
 function drawOtherOrthophotos() {
-  OTHER_ORTHOPHOTOS.forEach(o => {
-    const credit = `<a href="${OAM_BROWSE(o.id)}">${o.title}</a> by ${o.producer}, <a href="${LICENCE}">CC BY 4.0</a>`;
-    L.tileLayer(OAM_TILES(o.id), { pane: "oam", maxZoom: 22, attribution: credit }).addTo(otherOrthophotos);
-    outlineOf.set(o.id, L.rectangle(o.bounds, { color: FLIGHT_COLOUR, weight: 2, fill: false, interactive: false }).addTo(footprints));
-    o.badge = L.marker(L.latLngBounds(o.bounds).getCenter(), { icon: L.divIcon({ html: `<span class="num other ${o.side}">${o.title}</span>`, iconSize: [0, 0] }) })
-      .bindTooltip(`${o.title}, orthophoto by ${o.producer}, ${plural(o.total, "label")}`).on("click", () => select(o)).addTo(map);
+  OTHER_ORTHOPHOTOS.forEach(other => {
+    const credit = `<a href="${OAM_BROWSE(other.id)}">${other.title}</a> by ${other.producer}, <a href="${LICENCE}">CC BY 4.0</a>`;
+    L.tileLayer(OAM_TILES(other.id), { pane: "oam", maxZoom: 22, attribution: credit }).addTo(otherOrthophotos);
+    outlineOf.set(other.id, L.rectangle(other.bounds, { color: FLIGHT_COLOUR, weight: 2, fill: false, interactive: false }).addTo(footprints));
+    other.badge = L.marker(L.latLngBounds(other.bounds).getCenter(), { icon: L.divIcon({ html: `<span class="num other ${other.side}">${other.title}</span>`, iconSize: [0, 0] }) })
+      .bindTooltip(`${other.title}, orthophoto by ${other.producer}, ${plural(other.total, "label")}`).on("click", () => select(other)).addTo(otherNames);
   });
 }
 
@@ -450,18 +450,18 @@ function drawOrthophotos(qs, target = null) {
     target = orthophotos;
   }
   const byLabels = [...qs].sort((a, b) => a.total - b.total);
-  new Set(byLabels.flatMap(q => q.oam.map(o => o.id))).forEach(id =>
+  new Set(byLabels.flatMap(flight => flight.oam.map(other => other.id))).forEach(id =>
     L.tileLayer(OAM_TILES(id), { pane: "oam", maxZoom: 22, attribution: '<a href="https://openaerialmap.org">OpenAerialMap</a>' }).addTo(target));
 }
 
 // The selected outline and badge stand out; a hovered list item lights up its outline.
 function styleFootprints(hovered = null) {
   outlineOf.forEach((outline, key) => {
-    const isSelected = selected !== null && key === keyOf(selected), isHovered = hovered !== null && key === keyOf(hovered);
+    const isSelected = selected !== null && outlineOf.get(keyOf(selected)) === outline, isHovered = hovered !== null && outlineOf.get(keyOf(hovered)) === outline;
     outline.setStyle({ color: isSelected ? "#18181b" : FLIGHT_COLOUR, weight: isSelected || isHovered ? 3 : 2, opacity: selected && !isSelected && !isHovered ? 0.45 : 1 });
   });
   [...flights, ...OTHER_ORTHOPHOTOS].forEach(item =>
-    item.badge?.getElement()?.querySelector(".num").classList.toggle("selected", selected !== null && keyOf(item) === keyOf(selected)));
+    item.badge.getElement()?.querySelector(".num").classList.toggle("selected", selected?.badge === item.badge));
 }
 
 /* The panel */
@@ -470,7 +470,7 @@ const searchText = item => [item.title, item.place, item.site?.label, item.folde
   isFlight(item) ? `flight ${item.number} flight_${String(item.number).padStart(3, "0")}` : ""].join(" ").toLowerCase();
 function shownItems() {
   const term = $("search").value.trim().toLowerCase();
-  return { shownFlights: flights.filter(q => searchText(q).includes(term)), shownOthers: OTHER_ORTHOPHOTOS.filter(o => searchText(o).includes(term)) };
+  return { shownFlights: flights.filter(flight => searchText(flight).includes(term)), shownOthers: OTHER_ORTHOPHOTOS.filter(other => searchText(other).includes(term)) };
 }
 
 function listItem(item) {
@@ -493,7 +493,7 @@ function renderList() {
   list.replaceChildren();
   if (shownFlights.length) list.append(el("div", "listhead", `Flights · ${shownFlights.length}`), ...shownFlights.map(listItem));
   if (shownOthers.length) list.append(el("div", "listhead", `Orthophotos by other makers · ${shownOthers.length}`), ...shownOthers.map(listItem));
-  if (!shownFlights.length && !shownOthers.length) list.append(el("div", "empty", "Nothing matches this search."));
+  if (!shownFlights.length && !shownOthers.length) list.append(el("div", "empty", "This search matches no flight or orthophoto."));
   const labels = [...shownFlights, ...shownOthers].reduce((n, item) => n + item.total, 0);
   text($("count"), `${plural(shownFlights.length, "flight")} and ${plural(shownOthers.length, "other orthophoto")}, ${plural(labels, "label")}`);
 }
@@ -508,8 +508,12 @@ function showOverview() {
   drawOrthophotos(flights);
   styleFootprints();
   showDamage();
+  fitShown();
+}
+
+function fitShown() {
   const { shownFlights, shownOthers } = shownItems();
-  const bounds = [...shownFlights.map(q => outlineOf.get(q.number).getBounds()), ...shownOthers.map(o => L.latLngBounds(o.bounds))];
+  const bounds = [...shownFlights.map(flight => outlineOf.get(flight.number).getBounds()), ...shownOthers.map(other => L.latLngBounds(other.bounds))];
   if (bounds.length) fit(bounds.flatMap(b => [b.getSouthWest(), b.getNorthEast()]));
 }
 
@@ -577,91 +581,91 @@ function factList(rows) {
   return list;
 }
 
-function renderFlight(q) {
+function renderFlight(flight) {
   const head = el("div");
-  head.append(el("h2", "", q.title), el("p", "subtitle", `${q.place} · flight ${q.number} · ${fullDate(q.start)}, ${q.start.slice(11, 16)} to ${q.end.slice(11, 16)}`));
+  head.append(el("h2", "", flight.title), el("p", "subtitle", `${flight.place} · flight ${flight.number} · ${fullDate(flight.start)}, ${flight.start.slice(11, 16)} to ${flight.end.slice(11, 16)}`));
 
   const actions = el("div", "actions");
-  if (q.street) {
+  if (flight.street) {
     const open = Object.assign(el("button", "button primary", "Open street view"), { type: "button" });
-    open.onclick = () => openStreetView(bestStreetImage(q).image_id);
+    open.onclick = () => openStreetView(bestStreetImage(flight).image_id);
     actions.append(open);
   }
   const zoom = Object.assign(el("button", "button", "Zoom to flight"), { type: "button" });
   zoom.onclick = zoomToSelected;
   const footprint = Object.assign(el("button", "button", "Download footprint"), { type: "button" });
   footprint.onclick = () => {
-    const blob = new Blob([JSON.stringify({ type: "FeatureCollection", features: [q.footprint] })], { type: "application/geo+json" });
-    const a = Object.assign(el("a"), { href: URL.createObjectURL(blob), download: `flight_${String(q.number).padStart(3, "0")}_footprint.geojson` });
+    const blob = new Blob([JSON.stringify({ type: "FeatureCollection", features: [flight.footprint] })], { type: "application/geo+json" });
+    const a = Object.assign(el("a"), { href: URL.createObjectURL(blob), download: `flight_${String(flight.number).padStart(3, "0")}_footprint.geojson` });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
   actions.append(zoom, footprint);
 
-  const labels = labelSection(q.counts);
-  const sharing = flights.filter(o => o !== q && orthophotoOf(o) === orthophotoOf(q)).sort((a, b) => a.number - b.number);
+  const labels = labelSection(flight.counts);
+  const sharing = flights.filter(other => other !== flight && orthophotoOf(other) === orthophotoOf(flight)).sort((a, b) => a.number - b.number);
   if (sharing.length) {
     const note = el("p", "note", "Labels are counted per flight. This orthophoto also holds the labels of flight ");
-    sharing.forEach((o, k) => {
-      const link = Object.assign(el("button", "link", String(o.number)), { type: "button" });
-      link.onclick = () => select(o);
-      note.append(k ? ", " : "", link);
+    sharing.forEach((other, index) => {
+      const link = Object.assign(el("button", "link", String(other.number)), { type: "button" });
+      link.onclick = () => select(other);
+      note.append(index ? ", " : "", link);
     });
     note.append(".");
     labels.append(note);
   }
 
   const facts = factList([
-    has(q.gsd_cm_median) && ["Ground resolution", `${q.gsd_cm_median} cm/px`],
-    has(q.height_m_median) && ["Flight height", `${Math.round(q.height_m_median)} m`],
-    has(q.pitch_deg_median) && ["Gimbal", `${Math.abs(q.pitch_deg_median)}°`],
-    has(q.forward_overlap_median) && ["Forward overlap", `${q.forward_overlap_median}%`],
-    ["Camera", [q.camera, has(q.megapixels) ? `${q.megapixels} MP` : "", `${q.focal_35mm} mm`].filter(Boolean).join(", ")],
-    !q.drone.startsWith("camera ") && ["Drone", q.drone],
-    ["Photos", `${q.mapping} used of ${q.images}`],
-    ["Site", q.site.label],
+    has(flight.gsd_cm_median) && ["Ground resolution", `${flight.gsd_cm_median} cm/px`],
+    has(flight.height_m_median) && ["Flight height", `${Math.round(flight.height_m_median)} m`],
+    has(flight.pitch_deg_median) && ["Gimbal", `${Math.abs(flight.pitch_deg_median)}°`],
+    has(flight.forward_overlap_median) && ["Forward overlap", `${flight.forward_overlap_median}%`],
+    ["Camera", [flight.camera, has(flight.megapixels) ? `${flight.megapixels} MP` : "", `${flight.focal_35mm} mm`].filter(Boolean).join(", ")],
+    !flight.drone.startsWith("camera ") && ["Drone", flight.drone],
+    ["Photos", `${flight.mapping} used of ${flight.images}`],
+    ["Site", flight.site.label],
   ].filter(Boolean));
 
   const street = el("div");
-  if (q.street) {
-    street.append(el("div", "", `${plural(q.street.images, "photo")} in ${plural(q.street.sequences.size, "sequence")} cover this flight.`));
+  if (flight.street) {
+    street.append(el("div", "", `${plural(flight.street.images, "photo")} in ${plural(flight.street.sequences.size, "sequence")} cover this flight.`));
     const links = el("div", "actions");
     links.style.marginTop = "8px";
-    [...q.street.sequences.values()].forEach((url, k) =>
-      links.append(Object.assign(el("a", "button small", q.street.sequences.size === 1 ? "Sequence on Mapillary" : `Sequence ${k + 1} on Mapillary`), { href: url, target: "_blank", rel: "noopener" })));
+    [...flight.street.sequences.values()].forEach((url, index) =>
+      links.append(Object.assign(el("a", "button small", flight.street.sequences.size === 1 ? "Sequence on Mapillary" : `Sequence ${index + 1} on Mapillary`), { href: url, target: "_blank", rel: "noopener" })));
     street.append(links);
   } else street.append(el("div", "note", "Street-level imagery is missing for this flight."));
 
   const files = factList([
-    ...q.folders.split("; ").map(entry => {
+    ...flight.folders.split("; ").map(entry => {
       const [, name, count] = entry.match(/^(.*) \((\d+)\)$/);
       return ["Drive folder", [el("code", "chip", name), ` ${count} photos`], true];
     }),
-    ["Local folder", el("code", "chip", `flights/flight_${String(q.number).padStart(3, "0")}`), true],
+    ["Local folder", el("code", "chip", `flights/flight_${String(flight.number).padStart(3, "0")}`), true],
   ]);
 
-  $("detail").replaceChildren(backButton(), head, actions, labels, orthophotoSection(q.oam[0].id, q.title, q.oam[0].thumb),
+  $("detail").replaceChildren(backButton(), head, actions, labels, orthophotoSection(flight.oam[0].id, flight.title, flight.oam[0].thumb),
     section("Flight", facts), section("Street level", street), section("Files", files));
 }
 
-function renderOther(o) {
-  const head = el("div"), subtitle = el("p", "subtitle", `Orthophoto by ${o.producer}, `);
+function renderOther(other) {
+  const head = el("div"), subtitle = el("p", "subtitle", `Orthophoto by ${other.producer}, `);
   subtitle.append(Object.assign(el("a", "", "CC BY 4.0"), { href: LICENCE, target: "_blank", rel: "noopener" }));
-  head.append(el("h2", "", o.title), subtitle);
+  head.append(el("h2", "", other.title), subtitle);
   const actions = el("div", "actions");
   const zoom = Object.assign(el("button", "button", "Zoom to orthophoto"), { type: "button" });
   zoom.onclick = zoomToSelected;
   actions.append(zoom);
-  $("detail").replaceChildren(backButton(), head, actions, labelSection(o.counts), orthophotoSection(o.id, o.title, null),
+  $("detail").replaceChildren(backButton(), head, actions, labelSection(other.counts), orthophotoSection(other.id, other.title, null),
     section("Street level", el("div", "note", "Street-level photos cover the flights' roads only, so this orthophoto has none.")));
 }
 
 // The street photo of a flight with the most labels within 20 m, so street view opens where the damage is.
-function bestStreetImage(q) {
-  const circles = labelCircles.filter(c => c.key === q.number);
+function bestStreetImage(flight) {
+  const circles = labelCircles.filter(c => c.key === flight.number);
   let best = null, most = -1;
   streetById.forEach(image => {
-    if (!image.flights.includes(q.number)) return;
+    if (!image.flights.includes(flight.number)) return;
     const near = circles.filter(c => map.distance(c.latlng, image.latlng) <= 20).length;
     if (near > most) { best = image; most = near; }
   });
@@ -700,8 +704,8 @@ function markStreetLabels() {
   $("photokey").hidden = !$("show-damage").checked;
   if (!$("show-damage").checked) return;
   const cameraPosition = camera.getLatLng();
-  markers.add(labelCircles.filter(label => streetViewFlights.has(label.key) && map.distance(label.latlng, cameraPosition) <= STREET_LABEL_REACH).map((label, k) =>
-    new mapillary.CircleMarker(`label-${k}`, { lat: label.latlng.lat - cameraShift[0], lng: label.latlng.lng - cameraShift[1] },
+  markers.add(labelCircles.filter(label => streetViewFlights.has(label.key) && map.distance(label.latlng, cameraPosition) <= STREET_LABEL_REACH).map((label, index) =>
+    new mapillary.CircleMarker(`label-${index}`, { lat: label.latlng.lat - cameraShift[0], lng: label.latlng.lng - cameraShift[1] },
       { color: parseInt(label.color.slice(1), 16), opacity: 0.55, radius: label.radius })));
 }
 
@@ -714,9 +718,9 @@ function placeCamera(lat, lng) {
 // Overlapping orthophotos can lie metres apart, so one flight is compared at a time:
 // the selected one, else the one already shown, else the one whose drone photos were nearest.
 function chooseComparedFlight(covering, latlng) {
-  const distance = q => Math.min(...allPoints.filter(p => p.k === "m" && p.f === q.number).map(p => map.distance([p.la, p.lo], latlng)));
-  return covering.find(q => q === selected) || covering.find(q => q === comparedFlight)
-    || covering.map(q => [q, distance(q)]).sort(([, near], [, far]) => near - far)[0][0];
+  const distance = flight => Math.min(...allPoints.filter(point => point.k === "m" && point.f === flight.number).map(point => map.distance([point.la, point.lo], latlng)));
+  return covering.find(flight => flight === selected) || covering.find(flight => flight === comparedFlight)
+    || covering.map(flight => [flight, distance(flight)]).sort(([, near], [, far]) => near - far)[0][0];
 }
 
 function openStreetView(imageId) {
@@ -746,16 +750,16 @@ function followStreetImage(image) {
   camera.dragging.enable();
   const { lat, lng } = image.lngLat;
   const known = streetById.get(image.id);
-  const covering = flights.filter(q => known && known.flights.includes(q.number));
+  const covering = flights.filter(flight => known && known.flights.includes(flight.number));
   let shown = [];
   if (covering.length) {
     const chosen = chooseComparedFlight(covering, [lat, lng]);
     if (comparedFlight && orthophotoOf(chosen) !== orthophotoOf(comparedFlight)) cameraShift = [0, 0];
     comparedFlight = chosen;
-    shown = covering.filter(q => orthophotoOf(q) === orthophotoOf(chosen));
+    shown = covering.filter(flight => orthophotoOf(flight) === orthophotoOf(chosen));
   }
-  streetViewFlights = new Set(shown.map(q => q.number));
-  text($("streetview-title"), shown.length ? `${shown[0].title} · flight ${shown.map(q => q.number).join(", ")}` : "Outside the labelled flights");
+  streetViewFlights = new Set(shown.map(flight => flight.number));
+  text($("streetview-title"), shown.length ? `${shown[0].title} · flight ${shown.map(flight => flight.number).join(", ")}` : "Outside the labelled flights");
   $("streetview-link").href = known ? known.url : `https://www.mapillary.com/app/?pKey=${image.id}&focus=photo`;
   streetOrthophotos.clearLayers();
   drawOrthophotos(shown, streetOrthophotos);
@@ -788,7 +792,7 @@ document.addEventListener("keydown", event => { if (event.key === "Escape" && st
 
 function summarise(damage) {
   const orthophotoCount = new Set(flights.map(orthophotoOf)).size + OTHER_ORTHOPHOTOS.length;
-  const resolution = flights.map(q => Number(q.gsd_cm_median)).filter(Boolean);
+  const resolution = flights.map(flight => Number(flight.gsd_cm_median)).filter(Boolean);
   const figures = [
     [flights.length, "flights"],
     [orthophotoCount, "orthophotos"],
@@ -796,7 +800,7 @@ function summarise(damage) {
     [`${Math.min(...resolution)} to ${Math.max(...resolution)} cm/px`, "ground resolution"],
   ];
   $("figures").replaceChildren(...figures.map(([value, name]) => { const box = el("div"); box.append(el("dd", "", value), el("dt", "", name)); return box; }));
-  const days = flights.map(q => q.start).sort();
+  const days = flights.map(flight => flight.start).sort();
   text($("period"), `Drone flights from ${fullDate(days[0])} to ${fullDate(days[days.length - 1])}`);
 }
 
@@ -806,21 +810,22 @@ Promise.all(["data.json", "data.geojson", "roadsurfacedamage_drone.geojson", "st
     drawDamage(damage);
     drawStreet(street);
     allPoints = data.points;
-    const footprintOf = new Map(footprintFile.features.map(ft => [ft.properties.flight, ft]));
-    flights = data.sites.flatMap(site => site.qa.filter(q => labelCount.has(Number(q.flight))).map(q => describeFlight(q, site, footprintOf.get(Number(q.flight)))))
+    const footprintOf = new Map(footprintFile.features.map(feature => [feature.properties.flight, feature]));
+    flights = data.sites.flatMap(site => site.qa.filter(flight => labelCount.has(Number(flight.flight))).map(flight => describeFlight(flight, site, footprintOf.get(Number(flight.flight)))))
       .sort((a, b) => b.start.localeCompare(a.start));
-    OTHER_ORTHOPHOTOS.forEach(o => { o.counts = labelCount.get(o.id); o.total = total(o.counts); });
+    OTHER_ORTHOPHOTOS.forEach(other => { other.counts = labelCount.get(other.id); other.total = total(other.counts); });
     summarise(damage);
     $("photokey").replaceChildren(...damageKeyItems());
     const copy = $("copy-tms");
-    copy.onclick = copyText(copy, MERGED_TILES([...new Set(flights.flatMap(q => q.oam.map(o => o.id)))].concat(OTHER_ORTHOPHOTOS.map(o => o.id))));
+    copy.onclick = copyText(copy, MERGED_TILES([...new Set(flights.flatMap(flight => flight.oam.map(other => other.id)))].concat(OTHER_ORTHOPHOTOS.map(other => other.id))));
     drawFootprints();
     drawOtherOrthophotos();
     showBadges();
     renderList();
-    $("search").oninput = () => { renderList(); showOverview(); };
+    $("search").oninput = () => { renderList(); fitShown(); };
     showOverview();
-  });
+  })
+  .catch(error => { $("list").replaceChildren(el("div", "empty", `The map data failed to load: ${error.message}`)); throw error; });
   </script>
 </body>
 </html>
