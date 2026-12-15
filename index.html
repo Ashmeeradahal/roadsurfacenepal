@@ -248,7 +248,6 @@ let allPoints = []; // drone photo positions, to find the flight nearest a stree
 const labelCount = new Map(); // flight number, or other orthophoto id, to { class: count }
 const damageLayers = new Map(); // same key to the labels as { dots, boxes }
 const labelCircles = []; // every label as ground circles along its length, for the street photo
-let damageKey = null; // the open flight or other orthophoto whose labels are shown, or null for all
 
 // Labels carry a flight number, or null on another maker's orthophoto, which imagery_url names.
 function labelKey(properties) {
@@ -295,11 +294,11 @@ function drawDamage(collection) {
   map.on("zoomend", showDamage);
 }
 
-// Labels of the open item, or of everything in the overview, or of the compared flight in street view.
+// Every label, or only the compared flight's in street view.
 function showDamage() {
   const on = $("show-damage").checked, zoom = map.getZoom(), zoomedIn = zoom >= BOX_ZOOM;
   damageLayers.forEach((layers, key) => {
-    const shown = on && (streetViewer ? streetViewFlights.has(key) : damageKey === null || key === damageKey);
+    const shown = on && (!streetViewer || streetViewFlights.has(key));
     [[layers.dots, shown && !zoomedIn && zoom >= BADGE_ZOOM], [layers.boxes, shown && zoomedIn]].forEach(([layer, show]) => show ? layer.addTo(map) : layer.remove());
   });
   showLegend();
@@ -387,9 +386,9 @@ map.on("mouseout", () => streetTip.remove());
 const footprints = L.layerGroup().addTo(map);
 const badges = L.layerGroup(), badgeDots = L.layerGroup(), otherNames = L.layerGroup();
 const outlineOf = new Map(); // flight number or other orthophoto id to its outline
-let orthophotos = L.layerGroup().addTo(map);
+const orthophotos = L.layerGroup().addTo(map);
 const otherOrthophotos = L.layerGroup().addTo(map);
-const orthophotoOf = flight => flight.oam.map(other => other.id).join();
+const orthophotoOf = flight => flight.oam.map(orthophoto => orthophoto.id).join();
 
 function describeFlight(flight, site, footprint) {
   const number = Number(flight.flight);
@@ -397,7 +396,7 @@ function describeFlight(flight, site, footprint) {
   const counts = labelCount.get(number);
   return {
     ...flight, number, site, footprint, counts, total: total(counts),
-    title: flight.oam.map(other => other.title).join("; "),
+    title: flight.oam.map(orthophoto => orthophoto.title).join("; "),
     place: site.label.replace(/, part \d+$/, ""),
     street: streetByFlight.get(number),
   };
@@ -442,16 +441,17 @@ function drawOtherOrthophotos() {
   });
 }
 
-// Orthophotos of the given flights; later layers draw on top, so where flights overlap the most labelled one is seen.
-function drawOrthophotos(qs, target = null) {
-  if (!target) {
-    map.removeLayer(orthophotos);
-    orthophotos = L.layerGroup().addTo(map);
-    target = orthophotos;
-  }
-  const byLabels = [...qs].sort((a, b) => a.total - b.total);
-  new Set(byLabels.flatMap(flight => flight.oam.map(other => other.id))).forEach(id =>
-    L.tileLayer(OAM_TILES(id), { pane: "oam", maxZoom: 22, attribution: '<a href="https://openaerialmap.org">OpenAerialMap</a>' }).addTo(target));
+const orthophotoTiles = id => L.tileLayer(OAM_TILES(id), { pane: "oam", maxZoom: 22, attribution: '<a href="https://openaerialmap.org">OpenAerialMap</a>' });
+const orthophotoLayers = new Map(); // OpenAerialMap id to its tile layer in the main view
+
+function drawOrthophotos() {
+  new Set(flights.flatMap(flight => flight.oam.map(orthophoto => orthophoto.id))).forEach(id => orthophotoLayers.set(id, orthophotoTiles(id).addTo(orthophotos)));
+}
+
+// Where orthophotos overlap, the picked flight's is drawn on top, then the most labelled, so the labels on top line up with their imagery.
+function stackOrthophotos(onTop = null) {
+  [...flights].sort((a, b) => (a === onTop) - (b === onTop) || a.total - b.total)
+    .forEach(flight => flight.oam.forEach(orthophoto => orthophotoLayers.get(orthophoto.id).bringToFront()));
 }
 
 // The selected outline and badge stand out; a hovered list item lights up its outline.
@@ -501,11 +501,10 @@ function renderList() {
 function showOverview() {
   if (streetViewer) closeStreetView();
   selected = null;
-  damageKey = null;
   $("detail").hidden = true;
   $("browse").hidden = false;
   $("list").hidden = false;
-  drawOrthophotos(flights);
+  stackOrthophotos();
   styleFootprints();
   showDamage();
   fitShown();
@@ -520,11 +519,10 @@ function fitShown() {
 function select(item) {
   if (streetViewer) closeStreetView();
   selected = item;
-  damageKey = keyOf(item);
   $("browse").hidden = true;
   $("list").hidden = true;
   $("detail").hidden = false;
-  drawOrthophotos(isFlight(item) ? [item] : []);
+  stackOrthophotos(isFlight(item) ? item : null);
   styleFootprints();
   showDamage();
   zoomToSelected();
@@ -762,7 +760,7 @@ function followStreetImage(image) {
   text($("streetview-title"), shown.length ? `${shown[0].title} · flight ${shown.map(flight => flight.number).join(", ")}` : "Outside the labelled flights");
   $("streetview-link").href = known ? known.url : `https://www.mapillary.com/app/?pKey=${image.id}&focus=photo`;
   streetOrthophotos.clearLayers();
-  drawOrthophotos(shown, streetOrthophotos);
+  shown.flatMap(flight => flight.oam).forEach(orthophoto => orthophotoTiles(orthophoto.id).addTo(streetOrthophotos));
   placeCamera(lat, lng);
   pointCamera(image.computedCompassAngle);
   fitted = null;
@@ -817,8 +815,9 @@ Promise.all(["data.json", "data.geojson", "roadsurfacedamage_drone.geojson", "st
     summarise(damage);
     $("photokey").replaceChildren(...damageKeyItems());
     const copy = $("copy-tms");
-    copy.onclick = copyText(copy, MERGED_TILES([...new Set(flights.flatMap(flight => flight.oam.map(other => other.id)))].concat(OTHER_ORTHOPHOTOS.map(other => other.id))));
+    copy.onclick = copyText(copy, MERGED_TILES([...new Set(flights.flatMap(flight => flight.oam.map(orthophoto => orthophoto.id)))].concat(OTHER_ORTHOPHOTOS.map(other => other.id))));
     drawFootprints();
+    drawOrthophotos();
     drawOtherOrthophotos();
     showBadges();
     renderList();
