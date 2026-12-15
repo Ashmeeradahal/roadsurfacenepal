@@ -7,6 +7,7 @@ A static map of road surface damage labels in Nepal, with the drone flights they
 - `data.json`: every flight with its photo statistics, photo positions and OpenAerialMap orthophoto, which has to be the one its labels were drawn on. The page lists a flight when the label file has labels for it.
 - `data.geojson`: flight footprints, drawn on the map as outlines.
 - `roadsurfacedamage_drone.geojson`: all road damage labels, the single label file. Each label's `imagery_url` names the orthophoto it was drawn on. The `flight` property holds the number of the flight whose orthophoto a label was drawn on, and is null for labels on the other makers' orthophotos.
+- `aois.geojson`: the extent of each orthophoto with labels, with its title, OpenAerialMap id, flights, site, label count, capture date, maker, licence, TMS link and OpenAerialMap page, for use in QGIS or similar. The page itself reads other files; `flights` and `site` are null for the other makers' orthophotos.
 - `streetlevel.geojson`: Mapillary street-level images, each tagged with the flights whose footprint covers it. The `streetlevel` folder builds this file; see its README.
 
 The Data menu in the header offers the label file, the flight footprints, and a TMS link that merges every orthophoto shown, for use in QGIS or similar. Where orthophotos overlap, the merged tiles show one of them, so a label's own `imagery_url` is the reliable view for review.
@@ -17,7 +18,7 @@ The `dataset` folder builds a Hugging Face dataset of image chips from the drone
 
 The page uses MapLibre GL JS 6.22.0 (BSD-3-Clause) for the map, Shoelace 2.20.1 (MIT) for the controls and Lucide icons (ISC), all loaded from CDNs. MapLibre draws the map with WebGL2, which the browser must support.
 
-The header gives the number of drone flights, orthophotos, damage labels and street photos, the range of ground resolution, and the dates flown. The map shows each orthophoto's footprint with its flight numbers; several flights can share one orthophoto. Zoomed out, the numbers shrink to dots. The panel beside the map lists the flights and the other orthophotos with their label counts per class, and a search box filters them by road, place, folder or flight number.
+The header gives the number of drone flights, orthophotos, damage labels and street photos, the range of ground resolution, and the dates flown. Clicking the label total shows the count and share of each damage class. The map shows each orthophoto's footprint with its flight numbers; several flights can share one orthophoto. Zoomed out, the numbers shrink to dots. The panel beside the map lists the flights and the other orthophotos with their label counts per class, and a search box filters them by road, place, folder or flight number. A small camera mark beside a flight number means street-level photos cover that flight.
 
 Every orthophoto and label stays on the map; labels show as dots from zoom 12 and as boxes from zoom 19, above the orthophotos. Where flight orthophotos overlap, the one with more labels is drawn on top. Picking a flight zooms to it, marks its outline and badge, and draws its orthophoto on top so its labels line up with the imagery under them. The panel then shows its label counts, orthophoto links, ground resolution, height, gimbal, overlap, camera, street-level coverage and folders.
 

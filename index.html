@@ -40,10 +40,10 @@ h1 { font-size: 19px; font-weight: 600; margin: 0; letter-spacing: -.015em; line
 h1 .place { color: var(--muted); font-weight: 500; }
 .lede { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
 .figures { display: flex; flex-wrap: wrap; gap: 6px 0; margin: 0 0 0 auto; }
-.figures div { display: flex; flex-direction: column; padding: 0 18px; border-left: 1px solid var(--line); }
-.figures div:first-child { border-left: 0; padding-left: 0; }
-.figures dd { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; }
-.figures dt { font-size: 11.5px; color: var(--muted); }
+.figures > div { display: flex; flex-direction: column; padding: 0 18px; border-left: 1px solid var(--line); }
+.figures > div:first-child { border-left: 0; padding-left: 0; }
+.figures > div > dd { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.figures > div > dt { font-size: 11.5px; color: var(--muted); }
 .data small { color: var(--muted); }
 
 main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 12px; }
@@ -91,8 +91,15 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .section h3 { margin: 0 0 8px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .total-line { font-size: 15px; margin-bottom: 8px; }
-.classes { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; align-items: center; margin-top: 10px; font-size: 13px; }
-.classes .count-cell { text-align: right; font-variant-numeric: tabular-nums; }
+.classes { display: grid; grid-template-columns: auto 1fr auto 4em; gap: 4px 8px; align-items: center; margin-top: 10px; font-size: 13px; }
+.classes .count-cell, .classes .share { text-align: right; font-variant-numeric: tabular-nums; }
+.classes .share { color: var(--muted); }
+.figure-button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; border-radius: 4px; }
+.figure-button:hover { color: var(--muted); }
+.figure-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.figure-button sl-icon { font-size: 13px; color: var(--muted); }
+.class-panel { width: 270px; padding: 14px 16px; font-weight: 400; line-height: 1.5; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.08); }
+.street-mark { font-size: 13px; color: var(--street); }
 .note { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
 .link { font: inherit; padding: 0; color: var(--ink); background: none; border: 0; text-decoration: underline; cursor: pointer; }
 .ortho { display: flex; gap: 12px; align-items: flex-start; }
@@ -123,8 +130,8 @@ footer { font-size: 12px; color: var(--muted); text-align: center; }
   header { flex-wrap: wrap; }
   h1 { font-size: 17px; }
   .figures { margin-left: 0; }
-  .figures div { padding: 0 12px; }
-  .figures dd { font-size: 14px; }
+  .figures > div { padding: 0 12px; }
+  .figures > div > dd { font-size: 14px; }
   main { display: flex; flex-direction: column; }
   .mapwrap { height: 58vh; flex: none; }
   .hint { margin-left: 0; max-width: none; }
@@ -513,7 +520,9 @@ function listItem(item) {
   const card = Object.assign(el("button", "item"), { type: "button" });
   const top = el("div", "top");
   const tag = Object.assign(document.createElement("sl-tag"), { size: "small", variant: "neutral", pill: true, textContent: isFlight(item) ? `Flight ${item.number}` : "Other maker" });
-  top.append(tag, el("span", "total", plural(item.total, "label")));
+  top.append(tag);
+  if (item.street) top.append(Object.assign(icon("camera"), { className: "street-mark", label: "Street-level photos available", title: "Street-level photos available" }));
+  top.append(el("span", "total", plural(item.total, "label")));
   const sub = isFlight(item)
     ? [item.place, fullDate(item.start), has(item.gsd_cm_median) ? `${item.gsd_cm_median} cm/px` : ""].filter(Boolean).join(" · ")
     : `Orthophoto by ${item.producer}, CC BY 4.0`;
@@ -579,7 +588,8 @@ function section(title, ...content) {
 function labelSection(counts) {
   const classes = el("div", "classes");
   Object.entries(DAMAGE).forEach(([kind, [name, color]]) =>
-    classes.append(Object.assign(el("i", "dot"), { style: `background:${color}` }), el("span", "", name), el("span", "count-cell", (counts[kind] || 0).toLocaleString("en-GB"))));
+    classes.append(Object.assign(el("i", "dot"), { style: `background:${color}` }), el("span", "", name), el("span", "count-cell", (counts[kind] || 0).toLocaleString("en-GB")),
+      el("span", "share", ((counts[kind] || 0) / total(counts)).toLocaleString("en-GB", { style: "percent", maximumFractionDigits: 1 }))));
   return section("Labels", el("div", "total-line", plural(total(counts), "label")), classBar(counts), classes);
 }
 
@@ -812,9 +822,21 @@ function closeStreetView() {
   showDamage();
 }
 $("streetview-close").addEventListener("click", () => { closeStreetView(); selected ? zoomToSelected() : showOverview(); });
-document.addEventListener("keydown", event => { if (event.key === "Escape" && streetViewer) $("streetview-close").click(); });
+document.addEventListener("keydown", event => { if (event.key === "Escape" && streetViewer && !document.querySelector("sl-dropdown[open]")) $("streetview-close").click(); });
 
 /* Start */
+
+function classMenu(damage) {
+  const counts = {};
+  damage.features.forEach(feature => { counts[feature.properties.damage] = (counts[feature.properties.damage] || 0) + 1; });
+  const dropdown = Object.assign(document.createElement("sl-dropdown"), { distance: 8, placement: "bottom" });
+  const trigger = Object.assign(el("button", "figure-button", damage.features.length.toLocaleString("en-GB")), { slot: "trigger", type: "button", title: "Labels by damage class" });
+  trigger.append(icon("chevron-down"));
+  const panel = el("div", "class-panel");
+  panel.append(labelSection(counts));
+  dropdown.append(trigger, panel);
+  return dropdown;
+}
 
 function summarise(damage) {
   const orthophotoCount = new Set(flights.map(orthophotoOf)).size + OTHER_ORTHOPHOTOS.length;
@@ -822,11 +844,11 @@ function summarise(damage) {
   const figures = [
     [flights.length, "drone flights"],
     [orthophotoCount, "orthophotos"],
-    [damage.features.length.toLocaleString("en-GB"), "damage labels"],
+    [classMenu(damage), "damage labels"],
     [streetById.size.toLocaleString("en-GB"), "street photos"],
     [`${Math.min(...resolution)} to ${Math.max(...resolution)} cm/px`, "ground resolution"],
   ];
-  $("figures").replaceChildren(...figures.map(([value, name]) => { const box = el("div"); box.append(el("dd", "", value), el("dt", "", name)); return box; }));
+  $("figures").replaceChildren(...figures.map(([value, name]) => { const box = el("div"), figure = el("dd"); figure.append(value); box.append(figure, el("dt", "", name)); return box; }));
   const days = flights.map(flight => flight.start).sort();
   text($("period"), `${fullDate(days[0])} to ${fullDate(days[days.length - 1])}`);
 }
