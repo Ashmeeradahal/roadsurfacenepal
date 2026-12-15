@@ -3,13 +3,16 @@ from dataclasses import dataclass
 
 import numpy
 import shapely
-from shapely.geometry import box
+from shapely.geometry import Polygon, box
 from shapely.geometry.base import BaseGeometry
 
-CHIP_PIXELS = 1024
-# A clipped object is kept when at least this share of it, or this length in metres, lies inside the chip.
+CHIP_PIXELS = 2048
+# Neighbouring chips start half a chip apart, so an object up to half a chip long is whole in one of them.
+STRIDE_SHARE = 0.5
+# A clipped object is kept when at least this share of it lies inside the chip, or a part of this length and width.
 MIN_INSIDE_SHARE = 0.5
 MIN_INSIDE_METRES = 1.0
+MIN_INSIDE_WIDTH_METRES = 0.2
 
 Bounds = tuple[float, float, float, float]
 
@@ -19,6 +22,7 @@ class ChipObject:
     category: str
     bbox: tuple[float, float, float, float]
     obb: tuple[float, ...]
+    polygon: tuple[tuple[float, ...], ...]
     sources: tuple[str, ...]
 
 
@@ -27,30 +31,41 @@ def chip_size(metres_per_pixel: float) -> float:
 
 
 def cells_touched(geometry: BaseGeometry, size: float) -> list[tuple[int, int]]:
-    """Grid cells, as (column, row) counted from the map origin, that the geometry touches."""
+    """Overlapping grid cells, as (column, row) counted from the map origin, that the geometry touches."""
+    stride = size * STRIDE_SHARE
     xmin, ymin, xmax, ymax = geometry.bounds
     return [
         (column, row)
-        for column in range(math.floor(xmin / size), math.floor(xmax / size) + 1)
-        for row in range(math.floor(ymin / size), math.floor(ymax / size) + 1)
+        for column in range(
+            math.floor((xmin - size) / stride) + 1, math.floor(xmax / stride) + 1
+        )
+        for row in range(
+            math.floor((ymin - size) / stride) + 1, math.floor(ymax / stride) + 1
+        )
         if geometry.intersects(box(*cell_bounds((column, row), size)))
     ]
 
 
 def cell_bounds(cell: tuple[int, int], size: float) -> Bounds:
-    column, row = cell
-    return (column * size, row * size, (column + 1) * size, (row + 1) * size)
+    xmin, ymin = (index * size * STRIDE_SHARE for index in cell)
+    return (xmin, ymin, xmin + size, ymin + size)
+
+
+def rotated_sides(geometry: BaseGeometry) -> tuple[float, float]:
+    """Short and long side of the smallest rotated rectangle around the geometry."""
+    corners = shapely.get_coordinates(shapely.oriented_envelope(geometry))
+    first, second = numpy.linalg.norm(numpy.diff(corners[:3], axis=0), axis=1)
+    return min(first, second), max(first, second)
 
 
 def clip_to_chip(geometry: BaseGeometry, bounds: Bounds) -> BaseGeometry | None:
     inside = geometry.intersection(box(*bounds))
     if inside.is_empty or inside.area == 0:
         return None
-    xmin, ymin, xmax, ymax = inside.bounds
-    if (
-        inside.area >= MIN_INSIDE_SHARE * geometry.area
-        or max(xmax - xmin, ymax - ymin) >= MIN_INSIDE_METRES
-    ):
+    if inside.area >= MIN_INSIDE_SHARE * geometry.area:
+        return inside
+    width, length = rotated_sides(inside)
+    if length >= MIN_INSIDE_METRES and width >= MIN_INSIDE_WIDTH_METRES:
         return inside
     return None
 
@@ -70,12 +85,19 @@ def to_pixels(
 def chip_object(
     category: str, sources: tuple[str, ...], pixel_geometry: BaseGeometry
 ) -> ChipObject:
-    """Axis-aligned box as [x, y, width, height] and rotated box as four x, y corners, in pixels."""
+    """Axis-aligned box as [x, y, width, height], rotated box as four x, y corners, and outline, in pixels."""
     xmin, ymin, xmax, ymax = pixel_geometry.bounds
     corners = shapely.oriented_envelope(pixel_geometry).exterior.coords[:4]
+    parts = [
+        part for part in shapely.get_parts(pixel_geometry) if isinstance(part, Polygon)
+    ]
     return ChipObject(
         category=category,
         bbox=(xmin, ymin, xmax - xmin, ymax - ymin),
         obb=tuple(value for corner in corners for value in corner),
+        polygon=tuple(
+            tuple(shapely.get_coordinates(part.exterior)[:-1].ravel().tolist())
+            for part in parts
+        ),
         sources=sources,
     )

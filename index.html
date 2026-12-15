@@ -33,18 +33,18 @@ main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap:
 section { display: grid; gap: 14px; min-width: 0; }
 
 #summary { display: grid; gap: 12px; }
+.titlerow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .headrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 14px 0 22px; }
-.download { margin-left: auto; font-size: 13px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; text-decoration: none; }
+.downloads { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
+.download { font: inherit; cursor: pointer; font-size: 13px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; text-decoration: none; }
 .download:hover { background: var(--hover); }
 .stats { display: flex; flex-wrap: wrap; gap: 12px; }
 .stat { padding: 12px 16px; min-width: 170px; }
 .stat b { display: block; font-size: 24px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .stat span { color: var(--muted); font-size: 12.5px; }
-.stat.Accepted b { color: var(--good); } .stat.Usable b { color: var(--warn); } .stat.Reflight b { color: var(--poor); }
 
 .pill { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
-.pill.Accepted, .num.Accepted { color: var(--good); background: var(--good-bg); } .pill.Usable, .num.Usable { color: var(--warn); background: var(--warn-bg); } .pill.Reflight, .num.Reflight { color: var(--poor); background: var(--poor-bg); }
-.bad { color: var(--poor); font-weight: 600; }
+.pill.yes, .num { color: var(--good); background: var(--good-bg); }
 
 .sitehead { position: absolute; top: 10px; left: 54px; right: 10px; z-index: 500; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; pointer-events: none; }
 .sitehead > * { pointer-events: auto; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
@@ -118,21 +118,14 @@ body.compare .mapwrap, body.compare .streetview { flex: 1 1 0; }
 .oam .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .oam .actions > * { font: inherit; font-size: 12px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; cursor: pointer; text-decoration: none; }
 .oam .actions > *:hover { background: var(--hover); }
-.telenote { margin: 0; font-size: 13px; color: var(--warn); background: var(--warn-bg); border: 1px solid #fed7aa; border-radius: 8px; padding: 7px 12px; }
-.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.checks li { display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 12px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; }
-.checks li.head { display: block; border: 0; padding: 0; color: var(--muted); font-size: 13px; }
-.checks .state { font-size: 11px; font-weight: 600; text-align: center; border-radius: 999px; padding: 2px 0; }
-.checks .pass .state { color: var(--good); background: var(--good-bg); } .checks .fail .state { color: var(--poor); background: var(--poor-bg); } .checks .wait .state { color: var(--muted); background: var(--hover); }
-.checks .fail { border-color: #fecaca; }
-.checks .val { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
-.checks .fail .val { color: var(--poor); font-weight: 600; }
 .facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 18px; padding-top: 12px; border-top: 1px solid var(--line); }
 .facts .wide { grid-column: span 2; }
 .facts dt { font-size: 12px; font-weight: 600; color: var(--muted); }
 .facts dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
 .chip { font: 12px ui-monospace, "IBM Plex Mono", monospace; background: var(--hover); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; overflow-wrap: anywhere; }
 .leaflet-div-icon { background: none; border: 0; }
+.orthoname { display: inline-block; width: max-content; white-space: nowrap; background: var(--card); color: var(--ink); cursor: pointer; }
+.orthoname.upper { transform: translate(-100%, -150%); } .orthoname.middle { transform: translate(-100%, -50%); } .orthoname.lower { transform: translate(-100%, 60%); }
 #map .camera { cursor: move; }
 @media (max-width: 760px) {
   .page { padding: 16px; height: auto; display: block; }
@@ -152,16 +145,14 @@ body.compare .mapwrap, body.compare .streetview { flex: 1 1 0; }
   body.compare #map, body.compare #mly { height: 45vh; }
   #detail { padding: 14px; max-height: none; }
   #flights .tabulator-cell { padding: 7px 8px; }
-  .checks li { grid-template-columns: 48px 1fr; gap: 2px 8px; padding: 7px 10px; }
-  .checks .val { grid-column: 2; }
 }
   </style>
 </head>
 <body>
 <div class="page">
   <header>
-    <h1>Road Surface Damage <span class="nowrap">Drone Flights</span><span class="place">,&nbsp;Nepal</span> <span id="period" class="period"></span></h1>
-    <div class="headrow"><div id="summary"></div><a class="download" href="data.geojson" download="data.geojson">Download GeoJSON</a></div>
+    <div class="titlerow"><h1>Road Surface Damage <span class="nowrap">Drone Flights</span><span class="place">,&nbsp;Nepal</span> <span id="period" class="period"></span></h1><div class="downloads"><a class="download" href="roadsurfacedamage_drone.geojson" download="roadsurfacedamage_drone.geojson">Download labels</a><a class="download" href="data.geojson" download="data.geojson">Download flights</a><button class="download" id="copy-tms" type="button">Copy TMS of all orthophotos</button></div></div>
+    <div class="headrow"><div id="summary"></div></div>
   </header>
   <main>
     <div class="left">
@@ -170,8 +161,8 @@ body.compare .mapwrap, body.compare .streetview { flex: 1 1 0; }
     </div>
     <div class="right">
       <div class="mapwrap card"><div id="map"></div>
-        <div class="sitehead"><h2 id="title"></h2><div class="toggles"><label class="others"><input type="checkbox" id="show-damage"> Labels</label><label class="others"><input type="checkbox" id="show-street"> Street level</label><label class="others" id="others" hidden><input type="checkbox" id="show-others"> Show other flights</label></div><button id="overview" type="button" hidden>Clear</button></div>
-        <div class="legend" id="legend" hidden><span class="flightkey"><i class="gap"></i>Gap</span><span class="flightkey"><i class="aside"></i>Set aside</span><span class="streetkey"><i class="street"></i>Street-level image</span></div></div>
+        <div class="sitehead"><h2 id="title"></h2><div class="toggles"><label class="others"><input type="checkbox" id="show-damage" checked> Labels</label><label class="others"><input type="checkbox" id="show-street" checked> Street level</label><label class="others" id="others" hidden><input type="checkbox" id="show-others"> Show other flights</label></div><button id="overview" type="button" hidden>Clear</button></div>
+        <div class="legend" id="legend" hidden><span class="flightkey"><i class="aside"></i>Set aside</span><span class="streetkey"><i class="street"></i>Street-level image</span></div></div>
       <div id="streetview" class="streetview card" hidden>
         <div class="bar"><span id="streetview-title"></span><label title="Turn the map so the photo's view points up; untick to rotate by hand with Shift and two-finger scroll"><input type="checkbox" id="align" checked> Align with photo</label><a id="streetview-link" target="_blank" rel="noopener">Open on Mapillary</a><button id="streetview-close" type="button" title="Esc">Exit compare</button></div>
         <div id="mly"></div>
@@ -191,20 +182,26 @@ const DAMAGE = { potholes: ["Pothole", "#f2a600"], edge_break: ["Edge break", "#
 // Website-only Mapillary client token with READ scope; MapillaryJS needs it in the browser.
 const MAPILLARY_VIEWER_TOKEN = "MLY|29697285536622537|46cda0ecbe0eaa2b291f94bac76eebf9";
 const BOX_ZOOM = 19; // labels are about 1 m across: dots below this zoom, boxes from it
-// Rule limits: a value outside them is shown in red.
-const LIMITS = { gimbal: 80, overlap: 70, height: 75, smallGaps: 2 };
 const has = v => v !== undefined && v !== null && v !== "";
-const gapsOk = q => Number(q.gaps) <= LIMITS.smallGaps && Number(q.big_gaps || 0) === 0;
-const tele = q => Number(q.focal_35mm) >= 50;
-const isFlight = q => Number(q.images) >= 10; // smaller sets are stray photos, not flights
 const OAM_BROWSE = id => `https://imagery.hotosm.org/browse?selected_id=${id}`;
-// Status filter on load and after Clear
-const DEFAULT_STATUS = ["Accepted", "Usable"];
 const OAM_ITEM = id => `https://api.imagery.hotosm.org/stac/collections/openaerialmap/items/${id}`;
 const OAM_TILES = id => `https://tiles.imagery.hotosm.org/raster/collections/openaerialmap/items/${id}/tiles/WebMercatorQuad/{z}/{x}/{y}.png?assets=visual`;
 const $ = id => document.getElementById(id);
+// Other makers' orthophotos with labels in roadsurfacedamage_drone.geojson: OpenAerialMap bounds, and a name side that keeps the names apart.
+const OTHER_ORTHOPHOTOS = [
+  { id: "cf265022-88fb-4302-9ccb-4c3a066f269d", title: "Kirtipur Rooftop Tanks", producer: "Togglecorp", side: "upper", bounds: [[27.672322, 85.269819], [27.687747, 85.284582]] },
+  { id: "6ae9fcc688ca8f95682d46bb", title: "Suryabinayak ward 1 and 2", producer: "gokul bhandari", side: "middle", bounds: [[27.63549, 85.359511], [27.674879, 85.406604]] },
+  { id: "6aee23f466f7753dff6a519c", title: "Suryabinayak ward 10", producer: "Geo Service Nepal", side: "lower", bounds: [[27.64042, 85.439973], [27.667205, 85.493188]] },
+];
+const MERGED_TILES = ids => `https://tiles.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?ids=${ids.join(",")}&exitwhenfull=false&skipcovered=false&assets=visual&expression=b1;b2;b3&rescale=0,255&nodata=0`;
 const text = (el, value) => { el.textContent = value; return el; };
-const pill = v => `<span class="pill ${v}">${v}</span>`;
+const copyText = (button, value) => () => {
+  const label = button.textContent;
+  button.title = value;
+  navigator.clipboard.writeText(value).then(
+    () => { button.textContent = "Copied"; setTimeout(() => { button.textContent = label; }, 1500); },
+    () => { button.textContent = "Copy blocked: hover for the URL"; });
+};
 const day = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 // A larger wheel step gives finer trackpad zoom; tilt stays off so the orthophoto reads as a plan view.
@@ -223,61 +220,22 @@ let fitted = null;
 const fit = latlngs => { fitted = L.latLngBounds(latlngs); map.fitBounds(fitted, { padding: [30, 30] }); };
 new ResizeObserver(() => { map.invalidateSize(); if (fitted) map.fitBounds(fitted, { padding: [30, 30] }); }).observe($("map"));
 
-// One line per rule: state is "pass", "fail" or "wait" (not known yet).
-function checklist(q, list) {
-  const pitch = has(q.pitch_deg_median) ? Math.abs(Number(q.pitch_deg_median)) : null;
-  const tilted = Number(q.tilted_photos || 0);
-  const dngOnly = /DNG/.test(q.reason);
-  const rows = [
-    ["Camera pointing down (gimbal 80 to 90°)",
-      pitch === null ? "wait" : pitch >= LIMITS.gimbal && Number(q.pitch_spread90_deg || 0) <= 5 ? "pass" : "fail",
-      pitch === null ? "" : `${pitch}°` + (tilted ? `, ${tilted} tilted photo${tilted > 1 ? "s" : ""} left out` : "")],
-    ["Overlap 70% or more",
-      has(q.forward_overlap_median) ? (Number(q.forward_overlap_median) >= LIMITS.overlap ? "pass" : "fail") : "fail",
-      has(q.forward_overlap_median) ? `${q.forward_overlap_median}%` : "not a mapping flight"],
-    ["At most 2 small gaps between photos",
-      has(q.gaps) ? (gapsOk(q) ? "pass" : "fail") : "fail",
-      has(q.gaps) ? `${q.gaps} gap${Number(q.gaps) === 1 ? "" : "s"}` + (Number(q.big_gaps) ? `, ${q.big_gaps} with no shared ground` : "") : "not a mapping flight"],
-    ["Height about 70 m (75 m at most)",
-      has(q.height_m_max) ? (Math.round(Number(q.height_m_max)) <= LIMITS.height ? "pass" : "fail") : "wait",
-      has(q.height_m_max) ? `${Math.round(q.height_m_max)} m` : ""],
-    ["JPG photos", dngOnly ? "fail" : "pass", dngOnly ? "DNG only" : ""],
-    ["Main 28 mm camera",
-      has(q.focal_35mm) ? (tele(q) ? "fail" : "pass") : "wait",
-      has(q.focal_35mm) ? `${q.focal_35mm} mm` : ""],
-  ];
-  const passed = rows.filter(r => r[1] === "pass").length;
-  list.append(text(Object.assign(document.createElement("li"), { className: "head" }),
-    (q.oam || []).length ? `Processed on OpenAerialMap; ${passed} of ${rows.length} checks pass.`
-    : passed === rows.length ? "All checks pass: this flight goes to processing." : `${passed} of ${rows.length} checks pass. All must pass for the flight to be processed.`));
-  const mark = { pass: "Pass", fail: "Fix", wait: "Pending" };
-  rows.forEach(([label, state, value]) => {
-    const li = Object.assign(document.createElement("li"), { className: state });
-    li.append(text(Object.assign(document.createElement("span"), { className: "state" }), mark[state]),
-      text(document.createElement("span"), label),
-      text(Object.assign(document.createElement("span"), { className: "val" }), value));
-    list.append(li);
-  });
+function summarise(flights, damage) {
+  const orthophotos = new Set(flights.flatMap(q => q.oam.map(o => o.id)));
+  const kinds = Object.entries(DAMAGE).map(([kind, [name]]) => `${damage.features.filter(ft => ft.properties.damage === kind).length} ${name.toLowerCase()}`);
+  const resolution = flights.map(q => Number(q.gsd_cm_median)).filter(Boolean);
+  const stat = (value, label) => `<div class="stat card"><b>${value}</b><span>${label}</span></div>`;
+  $("summary").innerHTML = `<div class="stats">` +
+    stat(flights.length, "Flights · labelled") +
+    stat(orthophotos.size + OTHER_ORTHOPHOTOS.length, `Orthophotos · ${orthophotos.size} from flights, ${OTHER_ORTHOPHOTOS.length} other makers`) +
+    stat(damage.features.length, `Labels · ${kinds.join(", ")}`) +
+    stat(`${Math.min(...resolution)} to ${Math.max(...resolution)}`, "cm/px · ground resolution") +
+    stat(flights.filter(q => q.street).length, "Street level · flights with Mapillary") + `</div>`;
 }
 
-function summarise(flights) {
-  const count = (list, v) => list.filter(q => q.status === v).length;
-  const stat = (v, label, note) => `<div class="stat card ${v}"><b>${count(flights, v)}</b><span>${label} · ${note}</span></div>`;
-  $("summary").innerHTML =
-    `<div class="stats">${stat("Accepted", "Accepted", `of ${flights.length} flights`)}${stat("Usable", "Usable", "processed, issues flagged")}${stat("Reflight", "Reflight", "not processed")}` +
-    `<div class="stat card"><b>${flights.reduce((n, q) => n + (q.damage || 0), 0)}</b><span>Labels · road damage on ${flights.filter(q => q.damage).length} flights</span></div>` +
-    `<div class="stat card"><b>${flights.filter(q => q.street).length}</b><span>Street level · flights with Mapillary imagery</span></div></div>`;
-}
-
-// A number cell, red when outside the rule limit.
-const numCol = (title, field, unit, isBad) => ({
+const numCol = (title, field, unit) => ({
   title, field, hozAlign: "right", headerHozAlign: "right", sorter: "number", minWidth: 86, responsive: 4,
-  formatter: cell => {
-    const v = cell.getValue();
-    if (!has(v)) return "–";
-    if (isBad(v, cell.getRow().getData())) cell.getElement().classList.add("bad");
-    return `${v}${unit}`;
-  },
+  formatter: cell => has(cell.getValue()) ? `${cell.getValue()}${unit}` : "–",
 });
 
 Promise.all(["data.json", "roadsurfacedamage_drone.geojson", "streetlevel.geojson"].map(u => fetch(u).then(r => r.json()))).then(([data, damage, street]) => {
@@ -289,10 +247,10 @@ Promise.all(["data.json", "roadsurfacedamage_drone.geojson", "streetlevel.geojso
     c[kind] = (c[kind] || 0) + 1;
     damageCount.set(f, c);
   });
-  data.sites = data.sites.map(site => ({ ...site, qa: site.qa.filter(q => q.public !== false) })).filter(site => site.qa.length);
+  data.sites = data.sites.map(site => ({ ...site, qa: site.qa.filter(q => damageCount.has(Number(q.flight))) })).filter(site => site.qa.length);
   const shown = new Set(data.sites.flatMap(site => site.qa.map(q => `${site.site}|${q.flight}`)));
   data.points = data.points.filter(p => shown.has(`${p.s}|${p.f}`));
-  const flights = data.sites.flatMap(site => site.qa.filter(isFlight).map(q => {
+  const flights = data.sites.flatMap(site => site.qa.map(q => {
     const title = (q.oam || []).map(o => o.title).join("; ");
     const place = site.label.replace(/, part \d+$/, "");
     return {
@@ -301,9 +259,8 @@ Promise.all(["data.json", "roadsurfacedamage_drone.geojson", "streetlevel.geojso
       title,
       place,
       label: title ? `${title} · ${place}` : site.label,
-      gimbal: has(q.pitch_deg_median) ? Math.abs(Number(q.pitch_deg_median)) : "",
+      resolution: has(q.gsd_cm_median) ? Number(q.gsd_cm_median) : "",
       height: has(q.height_m_max) ? Math.round(Number(q.height_m_max)) : "",
-      overlap: has(q.forward_overlap_median) ? Number(q.forward_overlap_median) : "",
       damage: damageCount.has(Number(q.flight)) ? Object.values(damageCount.get(Number(q.flight))).reduce((a, b) => a + b) : "",
       street: streetByFlight.has(Number(q.flight)),
     };
@@ -312,7 +269,8 @@ Promise.all(["data.json", "roadsurfacedamage_drone.geojson", "streetlevel.geojso
   const days = flights.map(q => q.start).sort();
   const fmt = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   text($("period"), `${fmt(days[0])} to ${fmt(days[days.length - 1])}`);
-  summarise(flights);
+  summarise(flights, damage);
+  $("copy-tms").onclick = copyText($("copy-tms"), MERGED_TILES([...new Set(flights.flatMap(q => q.oam.map(o => o.id)))].concat(OTHER_ORTHOPHOTOS.map(o => o.id))));
 
   const table = new Tabulator("#flights", {
     data: flights,
@@ -323,7 +281,6 @@ Promise.all(["data.json", "roadsurfacedamage_drone.geojson", "streetlevel.geojso
     placeholder: "No flights match these filters",
     selectableRows: 1,
     initialSort: [{ column: "start", dir: "desc" }],
-    initialHeaderFilter: [{ field: "status", value: DEFAULT_STATUS }],
     columns: [
       { title: "Flight", field: "flight", sorter: "number", width: 76, responsive: 0 },
       { title: "Site", field: "label", minWidth: 150, widthGrow: 3, responsive: 1, headerFilter: "input", headerFilterPlaceholder: "Site or folder",
@@ -332,20 +289,11 @@ Promise.all(["data.json", "roadsurfacedamage_drone.geojson", "streetlevel.geojso
           return el; },
         headerFilterFunc: (term, label, q) => [label, q.site.label, (q.folders || "").replace(/ \(\d+\)/g, ""), `flights/flight_${String(q.flight).padStart(3, "0")}`].join(" ").toLowerCase().includes(term.toLowerCase()) },
       { title: "Date", field: "start", minWidth: 100, responsive: 3, formatter: cell => `${day(cell.getValue())}, ${cell.getValue().slice(11, 16)}` },
-      { title: "Status", field: "status", minWidth: 96, responsive: 0, formatter: cell => pill(cell.getValue()),
-        headerFilter: "list", headerFilterParams: { values: ["Accepted", "Usable", "Reflight"], multiselect: true }, headerFilterPlaceholder: "All",
-        headerFilterFunc: "in", headerFilterEmptyCheck: v => !v || !v.length },
-      { title: "Labels", field: "damage", hozAlign: "right", headerHozAlign: "right", sorter: "number", minWidth: 80, responsive: 2,
-        formatter: cell => has(cell.getValue()) ? cell.getValue() : (cell.getData().oam || []).length ? "NA" : "–" },
-      numCol("Gimbal", "gimbal", "°", v => v < LIMITS.gimbal),
-      numCol("Height", "height", " m", v => v > LIMITS.height),
-      { ...numCol("Overlap", "overlap", "%", v => v < LIMITS.overlap), minWidth: 86 },
-      { title: "Processed", field: "oam", minWidth: 108, responsive: 2, headerSort: false,
-        formatter: cell => (cell.getValue() || []).length ? '<span class="pill Accepted">Yes</span>' : "No",
-        headerFilter: "list", headerFilterParams: { values: { "": "All", yes: "Yes", no: "No" } }, headerFilterPlaceholder: "All",
-        headerFilterFunc: (want, oam) => (want === "yes") === Boolean(oam && oam.length) },
+      { title: "Labels", field: "damage", hozAlign: "right", headerHozAlign: "right", sorter: "number", minWidth: 80, responsive: 0 },
+      numCol("Resolution", "resolution", " cm/px"),
+      numCol("Height", "height", " m"),
       { title: "Street level", field: "street", minWidth: 112, responsive: 2, headerSort: false,
-        formatter: cell => cell.getValue() ? '<span class="pill Accepted">Yes</span>' : "No",
+        formatter: cell => cell.getValue() ? '<span class="pill yes">Yes</span>' : "No",
         headerFilter: "list", headerFilterParams: { values: { "": "All", yes: "Yes", no: "No" } }, headerFilterPlaceholder: "All",
         headerFilterFunc: (want, street) => (want === "yes") === street },
     ],
@@ -354,7 +302,7 @@ Promise.all(["data.json", "roadsurfacedamage_drone.geojson", "streetlevel.geojso
   everyFlight = flights;
   selectFlight = f => { if (!table.getRows("active").some(r => r.getData().flight === String(f))) table.clearHeaderFilter(); select(f); };
   $("show-others").onchange = () => drawOthers(table.getSelectedData()[0]);
-  const overview = rows => drawOverview(rows.map(r => r.getData()), select);
+  const overview = rows => drawOverview(rows.map(r => r.getData()), select, !table.getHeaderFilterValue("label"));
   // Switching rows deselects then selects; redraw once the selection settles, not on the empty step between.
   let settling;
   table.on("rowSelectionChanged", () => {
@@ -367,11 +315,10 @@ Promise.all(["data.json", "roadsurfacedamage_drone.geojson", "streetlevel.geojso
     if (!table.getSelectedData().length) overview(rows);
   });
   table.on("tableBuilt", () => overview(table.getRows("active")));
-  const isDefault = f => f.field === "status" && [...f.value].sort().join() === [...DEFAULT_STATUS].sort().join();
-  const showClear = () => { $("overview").hidden = !(table.getHeaderFilters().some(f => !isDefault(f)) || table.getSelectedData().length); };
+  const showClear = () => { $("overview").hidden = !(table.getHeaderFilters().length || table.getSelectedData().length); };
   table.on("dataFiltered", showClear);
   table.on("rowSelectionChanged", showClear);
-  $("overview").onclick = () => { table.clearHeaderFilter(); table.setHeaderFilterValue("status", DEFAULT_STATUS); table.deselectRow(); };
+  $("overview").onclick = () => { table.clearHeaderFilter(); table.deselectRow(); };
 });
 
 const damageCount = new Map(); // flight number to { class: count }
@@ -379,6 +326,23 @@ const damageCount = new Map(); // flight number to { class: count }
 Object.assign(map.createPane("damage", map.getPane("rotatePane")).style, { zIndex: 450, pointerEvents: "none" });
 const damageLayers = new Map(); // flight number to its labels as { dots, boxes }
 let damageFlight = null; // the open flight, or null in the overview
+const labelCircles = []; // every label as ground circles along its length, for the street-level viewer
+
+// A label outline as a row of circles along its longest axis, as wide as the label, so long edge breaks keep their shape on the ground.
+function circlesAlong(ring, color) {
+  const [lng0, lat0] = ring[0], east = 111320 * Math.cos(lat0 * Math.PI / 180), north = 110540;
+  const points = ring.map(([lng, lat]) => [(lng - lng0) * east, (lat - lat0) * north]);
+  let a = points[0], b = points[0], longest = 0;
+  points.forEach(p => points.forEach(q => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d > longest) { longest = d; a = p; b = q; } }));
+  if (!longest) return [];
+  const axis = [(b[0] - a[0]) / longest, (b[1] - a[1]) / longest], across = points.map(p => (p[0] - a[0]) * -axis[1] + (p[1] - a[1]) * axis[0]);
+  const low = Math.min(...across), width = Math.max(...across) - low, mid = low + width / 2;
+  const count = Math.max(1, Math.round(longest / Math.max(width, 0.2)));
+  return Array.from({ length: count }, (_, k) => {
+    const along = longest * (k + 0.5) / count, x = a[0] + axis[0] * along - axis[1] * mid, y = a[1] + axis[1] * along + axis[0] * mid;
+    return { latlng: L.latLng(lat0 + y / north, lng0 + x / east), color, radius: Math.min(1, Math.max(0.15, width / 2)) };
+  });
+}
 
 // Every label as a dot and as its box, coloured by class; shown when "Labels" is ticked.
 function drawDamage(fc) {
@@ -388,14 +352,16 @@ function drawDamage(fc) {
     const g = damageLayers.get(f);
     const box = L.geoJSON(ft, { pane: "damage", interactive: false, style: { color, weight: 2.5, fill: false } });
     box.addTo(g.boxes);
-    L.circleMarker(box.getBounds().getCenter(), { pane: "damage", interactive: false, radius: 5, color: "#ffffff", weight: 1.5, fillColor: color, fillOpacity: 1 }).addTo(g.dots);
+    const bounds = box.getBounds();
+    labelCircles.push(...circlesAlong(ft.geometry.coordinates[0], color));
+    L.circleMarker(bounds.getCenter(), { pane: "damage", interactive: false, radius: 5, color: "#ffffff", weight: 1.5, fillColor: color, fillOpacity: 1 }).addTo(g.dots);
   });
   $("legend").append(...Object.values(DAMAGE).map(([name, color]) => {
     const span = Object.assign(document.createElement("span"), { className: "damagekey" });
     span.append(Object.assign(document.createElement("i"), { style: `background:${color}` }), name);
     return span;
   }));
-  $("show-damage").onchange = showDamage;
+  $("show-damage").onchange = () => { showDamage(); if (streetViewer) markStreetLabels(); };
   map.on("zoomend", showDamage);
   showDamage();
 }
@@ -495,7 +461,20 @@ map.on("rotate", () => { if (map.hasLayer(camera)) drawCamera(); });
 camera.on("dragend", () => {
   const { lat, lng } = camera.getLatLng(), [imageLat, imageLng] = camera.imagePosition;
   cameraShift = [lat - imageLat, lng - imageLng];
+  markStreetLabels();
 });
+const STREET_LABEL_REACH = 60; // metres from the camera within which labels are drawn in the photo
+
+// Labels near the camera as ground circles in the photo; positions on the orthophoto move back by the camera shift into the photo's frame.
+function markStreetLabels() {
+  const markers = streetViewer.getComponent("marker");
+  markers.removeAll();
+  if (!$("show-damage").checked) return;
+  const camera_ = camera.getLatLng();
+  markers.add(labelCircles.filter(label => map.distance(label.latlng, camera_) <= STREET_LABEL_REACH).map((label, k) =>
+    new mapillary.CircleMarker(`label-${k}`, { lat: label.latlng.lat - cameraShift[0], lng: label.latlng.lng - cameraShift[1] },
+      { color: parseInt(label.color.slice(1), 16), opacity: 0.55, radius: label.radius })));
+}
 $("align").onchange = () => { map.setBearing($("align").checked ? -cameraHeading : 0); };
 
 // Put the camera at a street-level image's recorded position, moved by the user's shift.
@@ -525,7 +504,7 @@ function openStreetView(imageId) {
   placeCamera(...start.latlng);
   camera.addTo(map);
   pointCamera(start.compass_angle);
-  streetViewer = new mapillary.Viewer({ accessToken: MAPILLARY_VIEWER_TOKEN, container: "mly", imageId, component: { cover: false } });
+  streetViewer = new mapillary.Viewer({ accessToken: MAPILLARY_VIEWER_TOKEN, container: "mly", imageId, component: { cover: false, marker: true } });
   streetViewer.on("image", event => followStreetImage(event.image));
   streetViewer.on("bearing", event => pointCamera(event.bearing));
 }
@@ -556,6 +535,7 @@ function followStreetImage(image) {
   fitted = null;
   map.setView(camera.getLatLng(), Math.max(map.getZoom(), BOX_ZOOM));
   showDamage();
+  markStreetLabels();
 }
 
 // The viewer is removed on close so that no late event redraws the map and reopening the same image loads it afresh.
@@ -575,10 +555,9 @@ function closeStreetView() {
 $("streetview-close").onclick = closeStreetView;
 document.addEventListener("keydown", event => { if (event.key === "Escape" && streetViewer) closeStreetView(); });
 
-const statusColor = s => getComputedStyle(document.documentElement).getPropertyValue({ Accepted: "--good", Usable: "--warn" }[s] || "--poor");
 
-// Every flight in the table's current filter as one track, coloured by status; no orthophotos.
-function drawOverview(qs, select) {
+// Filtered flights as tracks over their orthophotos and the other makers' ones, which the view takes in unless a site is searched for.
+function drawOverview(qs, select, withOthers) {
   drawn = null;
   map.removeLayer(layer);
   layer = L.layerGroup().addTo(map);
@@ -588,22 +567,34 @@ function drawOverview(qs, select) {
   text($("title"), `All flights, ${qs.length} shown`);
   drawOthers(null);
   drawOrthophotos(qs);
+  drawOtherOrthophotos();
   const bounds = [];
   qs.forEach(q => bounds.push(...drawTrack(q, layer, select)));
+  if (withOthers && qs.length) OTHER_ORTHOPHOTOS.forEach(o => bounds.push(...o.bounds));
   if (bounds.length) fit(bounds);
 }
 
-// One flight as a status-coloured track with its number; returns the track points.
+// Each other orthophoto with a name marker that zooms to it; the CC BY 4.0 licence asks for the maker's name.
+function drawOtherOrthophotos() {
+  OTHER_ORTHOPHOTOS.forEach(o => {
+    const credit = `<a href="${OAM_BROWSE(o.id)}">${o.title}</a> by ${o.producer}, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>`;
+    L.tileLayer(OAM_TILES(o.id), { pane: "oam", maxZoom: 22, attribution: credit }).addTo(orthophotos);
+    L.marker(L.latLngBounds(o.bounds).getCenter(), { icon: L.divIcon({ html: `<span class="num orthoname ${o.side}">${o.title}</span>`, iconSize: [0, 0] }) })
+      .bindTooltip(`${o.title}, orthophoto by ${o.producer}`).on("click", () => fit(o.bounds)).addTo(layer);
+  });
+}
+
+// One flight as a track with its number; returns the track points.
 function drawTrack(q, target, select) {
   const f = Number(q.flight);
   const shots = allPoints.filter(p => p.s === q.site.site && p.f === f);
   const mapping = shots.filter(p => p.k === "m");
   const track = (mapping.length > 1 ? mapping : shots).map(p => [p.la, p.lo]);
   if (!track.length) return track;
-  const color = statusColor(q.status);
-  const tip = `Flight ${f}, ${q.label}: ${q.status}`;
+  const color = getComputedStyle(document.documentElement).getPropertyValue("--good");
+  const tip = `Flight ${f}, ${q.label}: ${q.damage} labels`;
   L.polyline(track, { color, weight: 4, opacity: 0.8 }).bindTooltip(tip).on("click", event => { if (!nearestStreetImage(event.containerPoint)) select(f); }).addTo(target);
-  L.marker(track[0], { icon: L.divIcon({ html: `<span class="num ${q.status}">${f}</span>`, iconSize: [30, 20], iconAnchor: [15, 26] }), riseOnHover: true })
+  L.marker(track[0], { icon: L.divIcon({ html: `<span class="num">${f}</span>`, iconSize: [30, 20], iconAnchor: [15, 26] }), riseOnHover: true })
     .bindTooltip(tip).on("click", () => select(f)).addTo(target);
   return track;
 }
@@ -661,11 +652,9 @@ function drawSite(site) {
           (p.ov !== undefined ? `, overlap ${p.ov}%` : "") + (aside ? "<br>set aside" : ""))
         .addTo(g);
     });
-    site.gaps.filter(x => x.flight === f).forEach(x =>
-      L.polyline([x.a, x.b], { color: "#dc2626", weight: 5 }).bindTooltip(has(x.ties) ? `gap: ${x.ties} tie points` : `gap: ${x.ov}% overlap`).addTo(g));
     if (shots.length) {
       L.marker([shots[0].la, shots[0].lo], {
-        icon: L.divIcon({ html: `<span class="num ${q.status}">${f}</span>`, iconSize: [30, 20], iconAnchor: [15, 26] }),
+        icon: L.divIcon({ html: `<span class="num">${f}</span>`, iconSize: [30, 20], iconAnchor: [15, 26] }),
         riseOnHover: true,
       }).on("click", () => selectFlight(f)).addTo(g);
     }
@@ -683,9 +672,8 @@ function showFlight(q) {
   drawSite.groups.forEach((g, key) => g.eachLayer(l => l.setStyle?.({ opacity: key === f ? 1 : 0.15, fillOpacity: key === f ? 0.9 : 0.1 })));
   const detail = $("detail");
   detail.hidden = false;
-  detail.innerHTML = `<div class="head"><b>Flight ${f}</b>${pill(q.status)}<span class="meta"></span></div>` +
-    `<p class="reason"></p>${tele(q) ? `<p class="telenote">Reflight: taken with the 70 mm telephoto camera, which gives a distorted orthophoto. Fly again with the main 28 mm camera (select it in DJI Fly before starting the waypoint flight).</p>` : ""}` +
-    `<div class="oams"></div><p class="damage"></p><p class="streetbox"></p><ul class="checks"></ul><dl class="facts"></dl>`;
+  detail.innerHTML = `<div class="head"><b>Flight ${f}</b><span class="meta"></span></div>` +
+    `<div class="oams"></div><p class="damage"></p><p class="streetbox"></p><dl class="facts"></dl>`;
   damageFlight = f;
   showDamage();
   const counts = damageCount.get(f), damageBox = detail.querySelector(".damage");
@@ -696,8 +684,7 @@ function showFlight(q) {
       span.append(Object.assign(document.createElement("i"), { className: "swatch", style: `background:${color}` }), `${name} ${counts[kind]}`);
       damageBox.append(span);
     });
-  } else if ((q.oam || []).length) text(damageBox, "Labels: NA");
-  else damageBox.hidden = true;
+  }
   const street = streetByFlight.get(f), streetBox = detail.querySelector(".streetbox");
   if (street) {
     streetBox.append(text(document.createElement("b"), `Street level: ${street.images} image${street.images === 1 ? "" : "s"} in ${street.sequences.size} sequence${street.sequences.size === 1 ? "" : "s"}`));
@@ -706,16 +693,13 @@ function showFlight(q) {
         street.sequences.size === 1 ? "Open on Mapillary" : `Sequence ${k + 1} on Mapillary`)));
   } else text(streetBox, "Street level: none");
   text(detail.querySelector(".meta"), `${q.start.slice(0, 10)}, ${q.start.slice(11, 16)} to ${q.end.slice(11, 16)}`);
-  text(detail.querySelector(".reason"), q.reason);
   (q.oam || []).forEach(o => {
     const box = Object.assign(document.createElement("div"), { className: "oam" });
     const link = () => Object.assign(document.createElement("a"), { href: OAM_BROWSE(o.id), target: "_blank", rel: "noopener" });
     const thumb = link();
     thumb.append(Object.assign(document.createElement("img"), { src: o.thumb, alt: `Orthophoto ${o.title}`, loading: "lazy" }));
     const copy = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy TMS", title: OAM_TILES(o.id) });
-    copy.onclick = () => navigator.clipboard.writeText(OAM_TILES(o.id)).then(
-      () => { copy.textContent = "Copied"; setTimeout(() => { copy.textContent = "Copy TMS"; }, 1500); },
-      () => { copy.textContent = "Copy blocked: hover for the URL"; });
+    copy.onclick = copyText(copy, OAM_TILES(o.id));
     const download = Object.assign(document.createElement("a"), { textContent: "Download GeoTIFF", target: "_blank", rel: "noopener", hidden: true });
     fetch(OAM_ITEM(o.id)).then(r => r.json()).then(item => { download.href = item.assets.visual.href; download.hidden = false; });
     const footprint = Object.assign(document.createElement("button"), { type: "button", textContent: "Download footprint" });
@@ -750,11 +734,12 @@ function showFlight(q) {
   });
   fact("Local folder", text(Object.assign(document.createElement("code"), { className: "chip" }), `flights/flight_${String(f).padStart(3, "0")}`));
   fact("Drone", q.drone);
-  fact("Camera", text(Object.assign(document.createElement("span"), { className: `pill ${tele(q) ? "Reflight" : "Accepted"}` }),
-    `${tele(q) ? "Tele" : "Main"}, ${q.focal_35mm} mm`));
+  fact("Camera", `${q.camera}, ${q.focal_35mm} mm`);
   fact("Photos used", `${q.mapping} of ${q.images}`);
   if (q.gsd_cm_median) fact("Ground resolution", `${q.gsd_cm_median} cm/px`);
-  checklist(q, detail.querySelector(".checks"));
+  if (has(q.height_m_median)) fact("Height", `${Math.round(q.height_m_median)} m`);
+  if (has(q.pitch_deg_median)) fact("Gimbal", `${Math.abs(q.pitch_deg_median)}°`);
+  if (has(q.forward_overlap_median)) fact("Forward overlap", `${q.forward_overlap_median}%`);
 }
   </script>
 </body>

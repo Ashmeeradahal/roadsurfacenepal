@@ -4,13 +4,18 @@ from collections import Counter
 from datasets import DatasetDict
 from huggingface_hub import DatasetCardData
 
-from damage_dataset.grid import CHIP_PIXELS
+from damage_dataset.grid import (
+    CHIP_PIXELS,
+    MIN_INSIDE_METRES,
+    MIN_INSIDE_WIDTH_METRES,
+    STRIDE_SHARE,
+)
 from damage_dataset.labels import CLASSES
 
 LABELS_REPOSITORY = "https://github.com/Ashmeeradahal/roadsurfacenepal"
 CLASS_DESCRIPTIONS = {
     "pothole": "Hole or depression in the road surface",
-    "edgebreak": "Road surface broken away at the edge",
+    "edgebreak": "Road surface that has broken away, at the side, over part of the width or over the full width",
     "other": "Cracks",
 }
 # The drone chips are one configuration of the repository; street-level imagery can be another.
@@ -160,7 +165,7 @@ def card_text(dataset: DatasetDict, repo_id: str) -> str:
         f"| Place | {places(dataset)} |",
         (
             f"| Capture | Orthophotos resampled to {centimetres:g} cm per pixel and cut on a "
-            f"{chip_metres:g} m grid in each orthophoto's UTM zone |"
+            f"{chip_metres:g} m grid with half overlap in each orthophoto's UTM zone |"
         ),
         f"| Image size | {CHIP_PIXELS} x {CHIP_PIXELS} pixels |",
         f"| Images | {images:,} ({split_images}) |",
@@ -204,7 +209,8 @@ def card_text(dataset: DatasetDict, repo_id: str) -> str:
         (
             "| `objects` | Per object: `bbox` as `[x, y, width, height]` in pixels from the "
             "top-left corner, `obb` as the four corners of the rotated box "
-            "`x1, y1, ..., x4, y4` in pixels, `category`, and `sources` (drawn by hand or "
+            "`x1, y1, ..., x4, y4` in pixels, `polygon` as the labelled outline inside the chip, "
+            "one list `x1, y1, x2, y2, ...` in pixels per part, `category`, and `sources` (drawn by hand or "
             "with EdgeTAM) |"
         ),
         "",
@@ -212,13 +218,15 @@ def card_text(dataset: DatasetDict, repo_id: str) -> str:
         "",
         "- Labels cut at the edges of the labelling tiles are joined into one object.",
         (
-            f"- Each orthophoto is divided into {chip_metres:g} m cells in its UTM zone, and "
-            "every cell an object touches becomes a chip. Orthophotos stored in Web Mercator "
-            "are warped to their UTM zone. Chips are resampled with cubic interpolation."
+            f"- Each orthophoto is covered by {chip_metres:g} m cells in its UTM zone that "
+            f"start {chip_metres * STRIDE_SHARE:g} m apart, so neighbouring chips overlap, and "
+            "every cell that keeps at least one object becomes a chip. Orthophotos stored in Web Mercator "
+            "are warped to their UTM zone. Chips are resampled with cubic interpolation and stored as JPEG at quality 95."
         ),
         (
             "- An object cut by a chip edge is clipped to each chip and kept there when at least "
-            "half of it, or at least 1 m of it, lies inside, so one object can have a box in "
+            f"half of it, or a part at least {MIN_INSIDE_METRES:g} m long and "
+            f"{MIN_INSIDE_WIDTH_METRES:g} m wide, lies inside, so one object can have a box in "
             "several chips. Its boxes describe the part inside, so rotated box corners can lie "
             "outside the image, mostly for clipped objects."
         ),
@@ -242,6 +250,10 @@ def card_text(dataset: DatasetDict, repo_id: str) -> str:
         "## Limitations",
         "",
         "- The chips come from a few roads in the municipalities listed under Place above.",
+        (
+            "- The orthophotos have native pixels of about 0.8 to 5.6 cm, so chips from the "
+            "coarser ones are enlarged and hold less detail."
+        ),
         (
             f"- Classes are unbalanced: {totals['other']:,} of {sum(totals.values()):,} "
             "boxes are `other`."

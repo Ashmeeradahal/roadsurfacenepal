@@ -24,6 +24,7 @@ def chip(category: str, longitude: float, metres_per_pixel: float = 0.02) -> dic
                 "bbox": [10.0, 10.0, 40.0, 40.0],
                 "category": category,
                 "obb": [0.0] * 8,
+                "polygon": [[10.0, 10.0, 50.0, 10.0, 50.0, 50.0]],
                 "sources": ["hand"],
             }
         ],

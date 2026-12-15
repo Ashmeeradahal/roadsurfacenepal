@@ -55,6 +55,7 @@ FEATURES = Features(
                 "bbox": List(Value("float32"), length=4),
                 "category": ClassLabel(names=CLASSES),
                 "obb": List(Value("float32"), length=8),
+                "polygon": List(List(Value("float32"))),
                 "sources": List(Value("string")),
             }
         ),
@@ -130,12 +131,12 @@ def chips_of_orthophoto(
 
 
 def chip_image(chip: Chip, folder: Path) -> Path:
-    """PNG of the chip, read from the orthophoto once and kept for later builds."""
-    path = folder / f"{chip.id}.png"
+    """JPEG of the chip, read from the orthophoto once and kept for later builds."""
+    path = folder / f"{chip.id}.jpg"
     if not path.exists():
         folder.mkdir(parents=True, exist_ok=True)
         pixels = chip.orthophoto.read_chip(chip.bounds, CHIP_PIXELS)
-        PillowImage.fromarray(pixels).save(path)
+        PillowImage.fromarray(pixels).save(path, quality=95)
     return path
 
 
@@ -176,6 +177,7 @@ def chip_record(
                 "bbox": list(o.bbox),
                 "category": o.category,
                 "obb": list(o.obb),
+                "polygon": [list(part) for part in o.polygon],
                 "sources": list(o.sources),
             }
             for o in chip.objects
@@ -203,7 +205,7 @@ def write_overlaps(pairs: list[tuple[Label, Label]], path: Path) -> None:
 
 
 def records_of(records: list[dict]):
-    """Records with the chip PNG read in, one at a time so the images never all sit in memory."""
+    """Records with the chip image read in, one at a time so the images never all sit in memory."""
     for record in records:
         image_path = record["image"]
         yield {
@@ -261,7 +263,7 @@ def build(
     )
 
     municipalities = Municipalities.from_zip(download_boundaries(cache))
-    image_folder = cache / "chips" / f"{metres_per_pixel}m"
+    image_folder = cache / "chips" / f"{metres_per_pixel}m_{CHIP_PIXELS}px"
     records_by_split: dict[str, list[dict]] = {split: [] for split in SPLITS}
     for number, chip in enumerate(chips, start=1):
         item_id = chip.orthophoto.item.id

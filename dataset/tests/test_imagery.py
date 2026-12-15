@@ -12,12 +12,14 @@ from shapely.geometry.base import BaseGeometry
 
 from damage_dataset.build import (
     FEATURES,
+    chip_record,
     chips_of_orthophoto,
     labelled_on_other_orthophotos,
     records_of,
 )
 from damage_dataset.dissolve import DamageObject
 from damage_dataset.imagery import Item, Orthophoto, choose_orthophoto
+from damage_dataset.locations import Municipalities
 
 # A 100 x 100 pixel orthophoto at 1 cm in UTM 44N, west edge at 500000 m, north edge at 3100001 m.
 WEST, NORTH, RESOLUTION = 500000.0, 3100001.0, 0.01
@@ -105,18 +107,21 @@ def test_web_mercator_orthophoto_is_gridded_and_read_in_its_utm_zone(
     assert pixels[10, 10].tolist() == [200, 200, 200]
 
 
-def test_object_across_a_cell_edge_gives_one_chip_on_each_side(tmp_path: Path) -> None:
+def test_object_across_a_chip_edge_is_clipped_there_and_whole_in_the_next_chip(
+    tmp_path: Path,
+) -> None:
     full = orthophoto(tmp_path, "full")
-    edge = 20.48 * (WEST // 20.48 + 1)
-    geometry = box(edge - 0.5, NORTH - 0.6, edge + 0.5, NORTH - 0.4)
+    metres_per_pixel = 0.01
+    stride = 10.24
+    edge = stride * (WEST // stride + 1)
+    geometry = box(edge - 1.5, NORTH - 0.7, edge + 1.5, NORTH - 0.3)
     damage = damage_at(geometry, "full")
-    chips = chips_of_orthophoto(full, [(damage, geometry)], [], metres_per_pixel=0.02)
-    column, row = int(WEST // 20.48), int((NORTH - 0.6) // 20.48)
-    assert [chip.id for chip in chips] == [
-        f"full_{column}_{row}",
-        f"full_{column + 1}_{row}",
-    ]
-    assert [chip.objects[0].bbox[2] for chip in chips] == pytest.approx([25.0, 25.0])
+    chips = chips_of_orthophoto(full, [(damage, geometry)], [], metres_per_pixel)
+    column, row = int(WEST // stride), int((NORTH - 0.7) // stride)
+    widths = {chip.id: chip.objects[0].bbox[2] for chip in chips}
+    assert [
+        widths[f"full_{column + step}_{row}"] for step in (-1, 0, 1)
+    ] == pytest.approx([150.0, 300.0, 150.0])
 
 
 def test_chip_showing_damage_labelled_on_an_overlapping_orthophoto_is_left_out(
@@ -136,6 +141,23 @@ def test_chip_showing_damage_labelled_on_an_overlapping_orthophoto_is_left_out(
     )
 
 
+def test_chip_record_carries_the_outline_of_the_damage(tmp_path: Path) -> None:
+    full = orthophoto(tmp_path, "full")
+    chip = chips_of_orthophoto(full, [(damage_at(LABEL, "full"), LABEL)], [], 0.01)[0]
+    around = {
+        "type": "Feature",
+        "properties": {"adm1_name": "P", "adm2_name": "D", "adm3_name": "M"},
+        "geometry": mapping(in_degrees(LABEL.buffer(1000))),
+    }
+    municipalities = Municipalities({"features": [around]})
+    record = chip_record(chip, tmp_path / "chip.jpg", "site", municipalities, 0.01)
+    (outline,) = record["objects"][0]["polygon"]
+    x, y, width, height = record["objects"][0]["bbox"]
+    assert len(outline) == 8
+    assert (min(outline[::2]), max(outline[::2])) == pytest.approx((x, x + width))
+    assert (min(outline[1::2]), max(outline[1::2])) == pytest.approx((y, y + height))
+
+
 def test_record_encodes_class_names_and_the_chip_image(tmp_path: Path) -> None:
     image_path = tmp_path / "chip.png"
     Image.new("RGB", (1024, 1024)).save(image_path)
@@ -147,6 +169,7 @@ def test_record_encodes_class_names_and_the_chip_image(tmp_path: Path) -> None:
                 "bbox": [1.0, 2.0, 3.0, 4.0],
                 "category": "edgebreak",
                 "obb": [0.0] * 8,
+                "polygon": [[1.0, 2.0, 4.0, 2.0, 4.0, 6.0]],
                 "sources": ["EdgeTAM"],
             }
         ],

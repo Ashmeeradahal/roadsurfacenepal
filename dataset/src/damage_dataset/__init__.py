@@ -10,7 +10,7 @@ from damage_dataset.build import build
 from damage_dataset.card import CONFIG, COUNTS_FIGURE, SAMPLES_FIGURE, card_text
 from damage_dataset.figures import SAMPLES, draw_class_counts, draw_class_samples
 
-METRES_PER_PIXEL = 0.02
+METRES_PER_PIXEL = 0.01
 # The default shard size of Dataset.push_to_hub.
 MAX_SHARD_BYTES = 500_000_000
 
