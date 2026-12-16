@@ -8,6 +8,10 @@
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.22.0/dist/maplibre-gl.css">
   <link rel="stylesheet" href="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.20.1/cdn/themes/light.css">
+  <script type="importmap">
+    { "imports": { "terra-draw": "https://unpkg.com/terra-draw@1.40.0/dist/terra-draw.module.js",
+      "terra-draw-maplibre-gl-adapter": "https://unpkg.com/terra-draw-maplibre-gl-adapter@1.5.0/dist/terra-draw-maplibre-gl-adapter.module.js" } }
+  </script>
   <script type="module">
     import { registerIconLibrary } from "https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.20.1/cdn/utilities/icon-library.js";
     registerIconLibrary("lucide", { resolver: name => `https://cdn.jsdelivr.net/npm/lucide-static@1.92.0/icons/${name}.svg` });
@@ -98,8 +102,18 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .figure-button:hover { color: var(--muted); }
 .figure-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .figure-button sl-icon { font-size: 13px; color: var(--muted); }
+.changes-panel { width: 280px; max-height: 320px; overflow-y: auto; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.08); font-size: 13px; }
+.change { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 6px; cursor: pointer; }
+.change:hover, .change:focus-visible { background: var(--hover); }
+.change.visited, .change.visited:hover { background: #e4e3df; }
 .class-panel { width: 270px; padding: 14px 16px; font-weight: 400; line-height: 1.5; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.08); }
 .street-mark { font-size: 13px; color: var(--street); }
+.reviewed-mark { font-size: 14px; color: var(--footprint); }
+.review-bar { position: absolute; top: 10px; right: 10px; left: 300px; z-index: 6; margin-left: auto; max-width: max-content; padding: 8px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.08); font-size: 12.5px; }
+.review-bar .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.review-bar sl-divider { height: 20px; }
+.hint.covered { display: none; }
+#review-progress { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .note { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
 .link { font: inherit; padding: 0; color: var(--ink); background: none; border: 0; text-decoration: underline; cursor: pointer; }
 .ortho { display: flex; gap: 12px; align-items: flex-start; }
@@ -153,6 +167,7 @@ footer { font-size: 12px; color: var(--muted); text-align: center; }
       <p class="lede">Drone and street-level imagery · <span id="period"></span></p>
     </div>
     <dl class="figures" id="figures"></dl>
+    <span id="review-progress" hidden></span>
     <sl-dropdown class="data" placement="bottom-end" id="data-menu">
       <sl-button slot="trigger" size="small"><sl-icon slot="prefix" library="lucide" name="menu"></sl-icon>Data</sl-button>
       <sl-menu>
@@ -160,6 +175,7 @@ footer { font-size: 12px; color: var(--muted); text-align: center; }
         <sl-menu-item value="flights"><sl-icon slot="prefix" library="lucide" name="download"></sl-icon>Download flight footprints <small>GeoJSON</small></sl-menu-item>
         <sl-divider></sl-divider>
         <sl-menu-item value="tms"><sl-icon slot="prefix" library="lucide" name="copy"></sl-icon>Copy TMS of all orthophotos</sl-menu-item>
+        <sl-menu-item value="review" id="export-review" hidden><sl-icon slot="prefix" library="lucide" name="file-check"></sl-icon>Export review <small>GeoJSON</small></sl-menu-item>
       </sl-menu>
     </sl-dropdown>
   </header>
@@ -171,6 +187,25 @@ footer { font-size: 12px; color: var(--muted); text-align: center; }
         <div class="hint" id="hint"><sl-icon library="lucide" name="mouse-pointer-click"></sl-icon><span>Click or tap a blue dot on a road to open its street photo, with the labels drawn on it.</span></div>
       </div>
       <div class="legend" id="legend"></div>
+      <div class="review-bar" id="review-bar" hidden>
+        <div class="row">
+          <strong id="review-flight"></strong>
+          <sl-radio-group size="small" id="review-kind" value="potholes">
+            <sl-radio-button value="potholes">1 Pothole</sl-radio-button>
+            <sl-radio-button value="edge_break">2 Edge break</sl-radio-button>
+            <sl-radio-button value="other">3 Other</sl-radio-button>
+          </sl-radio-group>
+          <sl-tooltip content="Click the start and end of the damage, then click again to set its width; D or Esc stops so the map moves again"><sl-switch size="small" id="review-draw">Draw (D)</sl-switch></sl-tooltip>
+          <sl-icon-button library="lucide" name="undo-2" label="Undo (Cmd+Z)" id="review-undo"></sl-icon-button>
+          <sl-icon-button library="lucide" name="trash-2" label="Delete the selected box" id="review-delete"></sl-icon-button>
+          <sl-divider vertical></sl-divider>
+          <sl-switch size="small" id="review-done">Reviewed</sl-switch>
+          <sl-dropdown hoist placement="bottom-end" distance="6" id="review-changes-menu">
+            <button class="figure-button note" type="button" slot="trigger" id="review-counts"></button>
+            <div class="changes-panel" id="review-changes"></div>
+          </sl-dropdown>
+        </div>
+      </div>
     </div>
     <aside class="panel card">
       <div class="search" id="browse"><sl-input type="search" id="search" size="small" placeholder="Search road, place or flight number" clearable><sl-icon slot="prefix" library="lucide" name="search"></sl-icon></sl-input><div class="count" id="count"></div></div>
@@ -180,6 +215,7 @@ footer { font-size: 12px; color: var(--muted); text-align: center; }
     <section class="streetview card" id="streetview" hidden>
       <div class="bar-top"><b id="streetview-title"></b>
         <sl-tooltip content="Turn the map so the photo's view points up; switch off to keep north up and rotate by hand with right-drag or Ctrl-drag"><sl-switch size="small" id="align" checked>Align map</sl-switch></sl-tooltip>
+        <sl-tooltip content="The orthophoto stays where you move it, and the photo jumps to the street photo nearest the map's centre"><sl-switch size="small" id="follow-map">Follow map</sl-switch></sl-tooltip>
         <sl-button size="small" id="streetview-link" target="_blank">Mapillary<sl-icon slot="suffix" library="lucide" name="external-link"></sl-icon></sl-button>
         <sl-tooltip content="Exit street view (Esc)"><sl-icon-button id="streetview-close" library="lucide" name="x" label="Exit street view"></sl-icon-button></sl-tooltip></div>
       <div class="tip">The arrows in the photo step along the road. If the photo and the orthophoto do not line up, drag the camera on the map to where the photo was taken.</div>
@@ -287,6 +323,8 @@ let allPoints = []; // drone photo positions, to find the flight nearest a stree
 
 const labelCount = new Map(); // flight number or other orthophoto id, as a string, to { class: count }
 const labelCircles = []; // every label as ground circles along its length, for the street photo
+// Labels removed in review mode turn grey until the review is merged.
+const removedOr = (value, removed = "#9a9a9a") => ["case", ["boolean", ["feature-state", "removed"], false], removed, value];
 const classColour = ["match", ["get", "damage"], ...Object.entries(DAMAGE).flatMap(([kind, [, colour]]) => [kind, colour]), "#888888"];
 
 // Labels carry a flight number, or null on another maker's orthophoto, which imagery_url names.
@@ -321,20 +359,20 @@ function circlesAlong(ring, color, key) {
 // Label boxes from zoom 19 and dots between the badge zoom and 19, coloured by class.
 function drawDamage(collection) {
   const boxes = [], dots = [];
-  collection.features.forEach(feature => {
+  collection.features.forEach((feature, index) => {
     const key = labelKey(feature.properties), kind = feature.properties.damage;
     const counts = labelCount.get(key) || {};
     counts[kind] = (counts[kind] || 0) + 1;
     labelCount.set(key, counts);
-    boxes.push({ ...feature, properties: { key, damage: kind } });
-    dots.push(point(boundsOf(feature.geometry).getCenter(), { key, damage: kind }));
+    boxes.push({ ...feature, id: index, properties: { key, damage: kind } });
+    dots.push({ ...point(boundsOf(feature.geometry).getCenter(), { key, damage: kind }), id: index });
     labelCircles.push(...circlesAlong(feature.geometry.coordinates[0], DAMAGE[kind][1], key));
   });
   map.addSource("labels", { type: "geojson", data: featureCollection(boxes) });
   map.addSource("label-dots", { type: "geojson", data: featureCollection(dots) });
-  map.addLayer({ id: "label-boxes", type: "line", source: "labels", minzoom: BOX_ZOOM, paint: { "line-color": classColour, "line-width": 2.5 } });
+  map.addLayer({ id: "label-boxes", type: "line", source: "labels", minzoom: BOX_ZOOM, paint: { "line-color": removedOr(classColour), "line-width": 2.5, "line-opacity": removedOr(1, 0.6) } });
   map.addLayer({ id: "label-dots", type: "circle", source: "label-dots", minzoom: BADGE_ZOOM, maxzoom: BOX_ZOOM,
-    paint: { "circle-color": classColour, "circle-radius": ["interpolate", ["linear"], ["zoom"], BADGE_ZOOM, 3, BOX_ZOOM, 6], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.2 } });
+    paint: { "circle-color": removedOr(classColour), "circle-radius": ["interpolate", ["linear"], ["zoom"], BADGE_ZOOM, 3, BOX_ZOOM, 6], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.2 } });
   $("show-damage").addEventListener("sl-change", () => { showDamage(); if (streetViewer) markStreetLabels(); });
 }
 
@@ -407,10 +445,13 @@ function nearestStreetImage(pointer) {
 
 function watchStreetPointer() {
   map.on("click", event => {
+    if (review?.ownsPointer(event.lngLat)) return;
+    if (review && reviewFlight() && review.toggleLabelAt(event.point, reviewFlight())) return;
     const image = nearestStreetImage(event.point);
     if (image) openStreetView(image.image_id);
   });
   map.on("mousemove", event => {
+    if (review?.ownsPointer(event.lngLat)) { streetTip.remove(); return; }
     const image = nearestStreetImage(event.point);
     map.getCanvas().style.cursor = image ? "pointer" : "";
     if (!image) { streetTip.remove(); return; }
@@ -521,6 +562,7 @@ function listItem(item) {
   const top = el("div", "top");
   const tag = Object.assign(document.createElement("sl-tag"), { size: "small", variant: "neutral", pill: true, textContent: isFlight(item) ? `Flight ${item.number}` : "Other maker" });
   top.append(tag);
+  if (review && isFlight(item) && review.isReviewed(item)) top.append(Object.assign(icon("circle-check"), { className: "reviewed-mark", label: "Reviewed", title: "Reviewed" }));
   if (item.street) top.append(Object.assign(icon("camera"), { className: "street-mark", label: "Street-level photos available", title: "Street-level photos available" }));
   top.append(el("span", "total", plural(item.total, "label")));
   const sub = isFlight(item)
@@ -545,6 +587,7 @@ function renderList() {
 }
 
 function showOverview() {
+  if (review?.isDrawing()) review.stopDrawing();
   if (streetViewer) closeStreetView();
   selected = null;
   $("detail").hidden = true;
@@ -554,6 +597,7 @@ function showOverview() {
   styleFootprints();
   showDamage();
   fitShown();
+  if (review) refreshReview();
 }
 
 function fitShown() {
@@ -564,6 +608,7 @@ function fitShown() {
 }
 
 function select(item) {
+  if (review?.isDrawing()) review.stopDrawing();
   if (streetViewer) closeStreetView();
   selected = item;
   $("browse").hidden = true;
@@ -575,6 +620,7 @@ function select(item) {
   zoomToSelected();
   isFlight(item) ? renderFlight(item) : renderOther(item);
   $("detail").scrollTop = 0;
+  if (review) refreshReview();
 }
 
 const zoomToSelected = () => fit(footprintBounds.get(keyOf(selected)), 20);
@@ -695,6 +741,90 @@ function renderOther(other) {
     section("Street level", el("div", "note", "Street-level photos cover the flights' roads only, so this orthophoto has none.")));
 }
 
+/* Review mode, opened by a link with #review */
+
+let review = null;
+
+// The flight under review: the one beside the photo in street view, otherwise the open flight.
+const reviewFlight = () => (streetViewer ? comparedFlight : selected && isFlight(selected) ? selected : null);
+
+function refreshReview() {
+  text($("review-progress"), `${review.reviewedCount()} of ${flights.length} flights reviewed`);
+  const flight = reviewFlight();
+  $("review-bar").hidden = !flight;
+  $("hint").classList.toggle("covered", Boolean(flight));
+  if (!flight) { if (review.isDrawing()) review.stopDrawing(); return; }
+  review.setFlight(flight);
+  const changes = review.changes(flight), added = changes.filter(item => item.change === "added").length, removed = changes.length - added;
+  text($("review-flight"), `Flight ${flight.number}`);
+  $("review-counts").replaceChildren(`${added} added · ${removed} removed`, icon("chevron-down"));
+  renderChanges(changes);
+  $("review-draw").checked = review.isDrawing();
+  $("review-done").checked = review.isReviewed(flight);
+  $("review-undo").disabled = !review.canUndo();
+}
+
+// Listed so a single change can be found and reversed without undoing everything after it.
+let visitedChange = null; // the change last gone to from the list, which stays marked until another is chosen
+
+function renderChanges(changes) {
+  const rows = changes.map(({ change, id, damage, centre }) => {
+    const [name, colour] = DAMAGE[damage];
+    const row = Object.assign(el("button", id === visitedChange ? "change visited" : "change"), { type: "button", title: `Go to this ${name.toLowerCase()}` });
+    row.addEventListener("click", () => {
+      visitedChange = id;
+      map.easeTo({ center: centre, zoom: Math.max(map.getZoom(), 21), duration: 500 });
+      if (change === "added") review.showBox(id);
+      refreshReview();
+    });
+    const undo = Object.assign(document.createElement("sl-icon-button"), change === "added"
+      ? { library: "lucide", name: "trash-2", label: `Delete this ${name.toLowerCase()} box` } : { library: "lucide", name: "rotate-ccw", label: `Restore this ${name.toLowerCase()} label` });
+    undo.addEventListener("click", event => { event.stopPropagation(); change === "added" ? review.deleteBox(id) : review.restoreLabel(id); });
+    row.append(Object.assign(el("i", "dot"), { style: `background:${colour}` }), el("span", "", name), el("span", "note", change), undo);
+    return row;
+  });
+  $("review-changes").replaceChildren(...(rows.length ? rows : [el("div", "note", "Boxes you draw and labels you remove on this flight are listed here.")]));
+}
+
+function wireReviewBar() {
+  const kind = () => $("review-kind").value;
+  $("review-kind").addEventListener("sl-change", () => review.setKind(kind()));
+  $("review-draw").addEventListener("sl-change", () => { $("review-draw").checked ? review.startDrawing(reviewFlight(), kind()) : review.stopDrawing(); refreshReview(); });
+  $("review-undo").addEventListener("click", () => review.undo());
+  $("review-delete").addEventListener("click", () => review.deleteSelected());
+  $("review-done").addEventListener("sl-change", () => review.setReviewed(reviewFlight(), $("review-done").checked));
+  // Review keys act only when typing is not going on in a field.
+  document.addEventListener("keydown", event => {
+    if (!reviewFlight() || event.target.closest("input, sl-input, textarea")) return;
+    const pick = Object.keys(DAMAGE)[Number(event.key) - 1];
+    if (pick) { $("review-kind").value = pick; review.setKind(pick); }
+    else if ((event.key === "d" || event.key === "D") && !event.metaKey && !event.ctrlKey) review.isDrawing() ? review.stopDrawing() : review.startDrawing(reviewFlight(), kind());
+    else if (event.key === "Escape" && review.isDrawing()) review.stopDrawing();
+    else if (event.key === "Delete") review.deleteSelected();
+    else if (event.key === "z" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); review.undo(); }
+    else return;
+    refreshReview();
+  });
+}
+
+// A flight's new labels take the orthophoto address most of its labels carry, as a few flights' labels name another orthophoto than data.json.
+const imageryOfFlight = labelFeatures => number => {
+  const tally = new Map();
+  labelFeatures.filter(feature => feature.properties.flight === number).forEach(feature => tally.set(feature.properties.imagery_url, (tally.get(feature.properties.imagery_url) || 0) + 1));
+  return [...tally].sort(([, a], [, b]) => b - a)[0][0];
+};
+
+async function openReview(labelFeatures) {
+  const { startReview } = await import("./review.js");
+  review = startReview({ map, damage: DAMAGE, labelFeatures, imageryOf: imageryOfFlight(labelFeatures),
+    ui: { changed: () => { refreshReview(); renderList(); } } });
+  $("review-progress").hidden = false;
+  $("export-review").hidden = false;
+  wireReviewBar();
+  refreshReview();
+  renderList();
+}
+
 // The street photo of a flight with the most labels within 20 m, so street view opens where the damage is.
 function bestStreetImage(flight) {
   const circles = labelCircles.filter(circle => circle.key === keyOf(flight));
@@ -729,9 +859,34 @@ camera.on("dragend", () => {
 function pointCamera(heading) {
   cameraHeading = heading;
   camera.setRotation(heading);
-  if ($("align").checked) map.setBearing(heading);
+  if ($("align").checked && !mapLeads()) map.setBearing(heading);
 }
+// With Follow map on, the orthophoto is where labels are drawn, so it stays put and the photo follows it.
+const mapLeads = () => $("follow-map").checked;
 $("align").addEventListener("sl-change", () => map.easeTo({ bearing: $("align").checked ? cameraHeading : 0, duration: 300 }));
+
+const FOLLOW_REACH = 50; // metres from the map's centre within which the nearest street photo is picked
+let moveStart = null; // the map's centre, zoom and bearing when a move began
+let shownImageId = null;
+map.on("movestart", () => { moveStart = { centre: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing() }; });
+// Only a hand-made pan moves the photo; zooming or turning keeps it, and the map following the photo carries no originalEvent.
+map.on("moveend", event => {
+  if (!streetViewer || !mapLeads() || !event.originalEvent) return;
+  const centre = map.getCenter();
+  if (map.getZoom() !== moveStart.zoom || map.getBearing() !== moveStart.bearing || centre.distanceTo(moveStart.centre) < 1) return;
+  // Photos sit at their recorded position plus the dragged camera shift, and only the orthophoto being annotated counts.
+  const target = new maplibregl.LngLat(centre.lng - cameraShift[0], centre.lat - cameraShift[1]);
+  let nearest = null, nearestDistance = FOLLOW_REACH;
+  streetById.forEach(image => {
+    if (streetViewFlights.size && !image.flights.some(number => streetViewFlights.has(number))) return;
+    const distance = target.distanceTo(image.lngLat);
+    if (distance < nearestDistance) { nearest = image; nearestDistance = distance; }
+  });
+  if (!nearest || nearest.image_id === shownImageId) return;
+  // A newer move cancels an unfinished one, which MapillaryJS reports as a CancelMapillaryError.
+  streetViewer.moveTo(nearest.image_id).catch(error => { if (error.name !== "CancelMapillaryError") throw error; });
+});
+$("follow-map").addEventListener("sl-change", () => { $("align").disabled = mapLeads(); });
 
 // Labels of the compared flight near the camera, as circles on the ground of the photo; positions move back by the camera shift into the photo's frame.
 function markStreetLabels() {
@@ -787,6 +942,7 @@ function openStreetView(imageId) {
 
 // The map follows the viewer over the orthophoto and labels of one covering flight.
 function followStreetImage(image) {
+  shownImageId = image.id;
   const { lat, lng } = image.lngLat;
   const position = new maplibregl.LngLat(lng, lat);
   const known = streetById.get(image.id);
@@ -804,9 +960,10 @@ function followStreetImage(image) {
   showOnlyOrthophotos(shown);
   placeCamera(position);
   pointCamera(image.computedCompassAngle);
-  map.jumpTo({ center: camera.getLngLat(), zoom: Math.max(map.getZoom(), STREET_ZOOM), bearing: $("align").checked ? cameraHeading : map.getBearing() });
+  if (!mapLeads()) map.jumpTo({ center: camera.getLngLat(), zoom: Math.max(map.getZoom(), STREET_ZOOM), bearing: $("align").checked ? cameraHeading : map.getBearing() });
   showDamage();
   markStreetLabels();
+  if (review) refreshReview();
 }
 
 // The viewer is removed on close so that no late event redraws the map and reopening the same image loads it afresh.
@@ -820,9 +977,10 @@ function closeStreetView() {
   streetViewFlights = new Set();
   showOnlyOrthophotos([]);
   showDamage();
+  if (review) refreshReview();
 }
 $("streetview-close").addEventListener("click", () => { closeStreetView(); selected ? zoomToSelected() : showOverview(); });
-document.addEventListener("keydown", event => { if (event.key === "Escape" && streetViewer && !document.querySelector("sl-dropdown[open]")) $("streetview-close").click(); });
+document.addEventListener("keydown", event => { if (event.key === "Escape" && review?.isDrawing()) return; if (event.key === "Escape" && streetViewer && !document.querySelector("sl-dropdown[open]")) $("streetview-close").click(); });
 
 /* Start */
 
@@ -853,6 +1011,7 @@ function summarise(damage) {
   text($("period"), `${fullDate(days[0])} to ${fullDate(days[days.length - 1])}`);
 }
 
+let labelFile = null; // roadsurfacedamage_drone.geojson once loaded
 // Shoelace controls answer to .checked and .value only once defined, so the start waits for them and for the map.
 try {
   const [data, footprintFile, damage, street] = await Promise.all([
@@ -877,6 +1036,11 @@ try {
     if (choice === "labels") download("roadsurfacedamage_drone.geojson", "roadsurfacedamage_drone.geojson");
     if (choice === "flights") download("data.geojson", "data.geojson");
     if (choice === "tms") copyLink(mergedTiles, "Merged TMS link");
+    if (choice === "review") {
+      const href = URL.createObjectURL(new Blob([JSON.stringify(review.exportCollection())], { type: "application/geo+json" }));
+      download(href, `review_${new Date().toLocaleDateString("en-CA")}.geojson`); // en-CA gives the local date as YYYY-MM-DD
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
+    }
   });
   renderList();
   $("search").addEventListener("sl-input", () => { renderList(); fitShown(); });
@@ -885,10 +1049,13 @@ try {
   styleFootprints();
   showDamage();
   if (!sharedView) fitShown();
+  labelFile = damage;
 } catch (error) {
   $("list").replaceChildren(el("div", "empty", `The map data failed to load: ${error.message}`));
   throw error;
 }
+if (new URLSearchParams(location.hash.slice(1)).has("review"))
+  openReview(labelFile.features).catch(error => { notify(`Review mode failed to start: ${error.message}`, "info"); throw error; });
   </script>
 </body>
 </html>
