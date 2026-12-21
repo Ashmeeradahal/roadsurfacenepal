@@ -9,6 +9,7 @@ from datasets import DatasetDict, load_from_disk
 from damage_dataset.build import build
 from damage_dataset.card import CONFIG, COUNTS_FIGURE, SAMPLES_FIGURE, card_text
 from damage_dataset.figures import SAMPLES, draw_class_counts, draw_class_samples
+from damage_dataset.review import merge_review_files
 
 METRES_PER_PIXEL = 0.01
 # The default shard size of Dataset.push_to_hub.
@@ -66,6 +67,14 @@ def main() -> None:
     prepare_command.add_argument(
         "repo_id", help="for example ashmeera/roadsurfacenepal"
     )
+    merge_command = commands.add_parser(
+        "merge-review",
+        help="add the boxes and removals of review exports to the label file",
+    )
+    merge_command.add_argument("exports", type=Path, nargs="+")
+    merge_command.add_argument(
+        "--labels", type=Path, default=Path("../roadsurfacedamage_drone.geojson")
+    )
     arguments = parser.parse_args()
     if arguments.command == "build":
         # Opening a remote GeoTIFF otherwise lists its S3 folder first.
@@ -78,5 +87,7 @@ def main() -> None:
                 arguments.output,
                 arguments.metres_per_pixel,
             )
+    elif arguments.command == "merge-review":
+        merge_review_files(arguments.labels, arguments.exports)
     else:
         prepare_upload(arguments.output, arguments.repo_id)

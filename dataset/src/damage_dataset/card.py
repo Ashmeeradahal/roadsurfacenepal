@@ -210,8 +210,8 @@ def card_text(dataset: DatasetDict, repo_id: str) -> str:
             "| `objects` | Per object: `bbox` as `[x, y, width, height]` in pixels from the "
             "top-left corner, `obb` as the four corners of the rotated box "
             "`x1, y1, ..., x4, y4` in pixels, `polygon` as the labelled outline inside the chip, "
-            "one list `x1, y1, x2, y2, ...` in pixels per part, `category`, and `sources` (drawn by hand or "
-            "with EdgeTAM) |"
+            "one list `x1, y1, x2, y2, ...` in pixels per part, `category`, and `sources` (drawn by hand, "
+            "drawn in the website's review mode, or with EdgeTAM) |"
         ),
         "",
         "## How the chips are made",

@@ -175,9 +175,13 @@ footer { font-size: 12px; color: var(--muted); text-align: center; }
         <sl-menu-item value="flights"><sl-icon slot="prefix" library="lucide" name="download"></sl-icon>Download flight footprints <small>GeoJSON</small></sl-menu-item>
         <sl-divider></sl-divider>
         <sl-menu-item value="tms"><sl-icon slot="prefix" library="lucide" name="copy"></sl-icon>Copy TMS of all orthophotos</sl-menu-item>
+        <sl-divider></sl-divider>
+        <sl-menu-item value="open-review" id="open-review"><sl-icon slot="prefix" library="lucide" name="square-pen"></sl-icon>Review labels <small>new tab</small></sl-menu-item>
         <sl-menu-item value="review" id="export-review" hidden><sl-icon slot="prefix" library="lucide" name="file-check"></sl-icon>Export review <small>GeoJSON</small></sl-menu-item>
+        <sl-menu-item value="import-review" id="import-review" hidden><sl-icon slot="prefix" library="lucide" name="file-up"></sl-icon>Import review <small>GeoJSON</small></sl-menu-item>
       </sl-menu>
     </sl-dropdown>
+    <input type="file" id="review-file" accept=".geojson,.json,application/geo+json" hidden>
   </header>
   <main>
     <div class="mapwrap card">
@@ -814,12 +818,27 @@ const imageryOfFlight = labelFeatures => number => {
   return [...tally].sort(([, a], [, b]) => b - a)[0][0];
 };
 
+async function importReview() {
+  const [file] = $("review-file").files;
+  $("review-file").value = "";
+  try {
+    const { added, removed, skipped } = review.importCollection(JSON.parse(await file.text()));
+    notify(`Imported ${added} boxes and ${removed} removed labels; ${skipped} changes were already here or in the label file.`);
+  } catch (error) {
+    notify(`${file.name} could not be imported: ${error.message}`, "triangle-alert");
+    throw error;
+  }
+}
+
 async function openReview(labelFeatures) {
   const { startReview } = await import("./review.js");
-  review = startReview({ map, damage: DAMAGE, labelFeatures, imageryOf: imageryOfFlight(labelFeatures),
+  review = startReview({ map, damage: DAMAGE, labelFeatures, reviewedInFile: labelFile.reviewed_flights ?? [], imageryOf: imageryOfFlight(labelFeatures),
     ui: { changed: () => { refreshReview(); renderList(); } } });
   $("review-progress").hidden = false;
   $("export-review").hidden = false;
+  $("import-review").hidden = false;
+  $("open-review").hidden = true;
+  $("review-file").addEventListener("change", importReview);
   wireReviewBar();
   refreshReview();
   renderList();
@@ -1036,6 +1055,8 @@ try {
     if (choice === "labels") download("roadsurfacedamage_drone.geojson", "roadsurfacedamage_drone.geojson");
     if (choice === "flights") download("data.geojson", "data.geojson");
     if (choice === "tms") copyLink(mergedTiles, "Merged TMS link");
+    if (choice === "open-review") window.open(`${location.pathname}#review`, "_blank", "noopener");
+    if (choice === "import-review") $("review-file").click();
     if (choice === "review") {
       const href = URL.createObjectURL(new Blob([JSON.stringify(review.exportCollection())], { type: "application/geo+json" }));
       download(href, `review_${new Date().toLocaleDateString("en-CA")}.geojson`); // en-CA gives the local date as YYYY-MM-DD

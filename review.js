@@ -9,17 +9,25 @@ const KEYS = { rotate: ["r"], scale: null, delete: "Backspace", deselect: "Escap
 
 // The original label file's own coordinates identify a label, as it carries no unique id.
 const labelIdentity = geometry => JSON.stringify(geometry.coordinates);
+const isBox = geometry => geometry?.type === "Polygon" && geometry.coordinates?.[0]?.length === 5
+  && geometry.coordinates[0].every(point => point.length === 2 && point.every(Number.isFinite))
+  && geometry.coordinates[0][0].join() === geometry.coordinates[0][4].join();
 
-function loadState() {
+// Work already merged into the label file is dropped, and flights it records as reviewed are marked once, so unmarking one sticks.
+function loadState(inLabelFile, reviewedInFile) {
   const saved = localStorage.getItem(STORAGE_KEY);
   const state = saved ? JSON.parse(saved) : { added: [], removed: [], reviewed: [] };
   // A saved box without an id gets one, so its class stays linked to it.
-  const added = state.added.map(feature => ({ ...feature, id: feature.id ?? crypto.randomUUID() }));
-  return { added, removed: new Map(state.removed), removedAt: new Map(state.removedAt ?? []), reviewed: new Set(state.reviewed) };
+  const added = state.added.filter(feature => !inLabelFile(labelIdentity(feature.geometry))).map(feature => ({ ...feature, id: feature.id ?? crypto.randomUUID() }));
+  const removed = new Map(state.removed.filter(([identity]) => inLabelFile(identity)));
+  const seenInFile = new Set(state.seenInFile ?? []);
+  const reviewed = new Set([...state.reviewed, ...reviewedInFile.filter(number => !seenInFile.has(number))]);
+  return { added, removed, removedAt: new Map((state.removedAt ?? []).filter(([identity]) => removed.has(identity))), reviewed, seenInFile: new Set([...seenInFile, ...reviewedInFile]) };
 }
 
-export function startReview({ map, damage, labelFeatures, imageryOf, ui }) {
-  const state = loadState();
+export function startReview({ map, damage, labelFeatures, reviewedInFile, imageryOf, ui }) {
+  const indexOf = new Map(labelFeatures.map((feature, index) => [labelIdentity(feature.geometry), index]));
+  const state = loadState(identity => indexOf.has(identity), reviewedInFile);
   let drawing = null; // { flight, damage } while drawing is on
   // Class and flight of each drawn box by its id, kept outside Terra Draw so its undo history holds geometry only.
   const boxLabel = new Map(state.added.map(feature => [feature.id, feature.properties]));
@@ -39,7 +47,7 @@ export function startReview({ map, damage, labelFeatures, imageryOf, ui }) {
   const drawnBoxes = () => draw.getSnapshot().filter(feature => boxLabel.has(feature.id));
   const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify({
     added: drawnBoxes().map(feature => ({ type: "Feature", id: feature.id, geometry: feature.geometry, properties: boxLabel.get(feature.id) })),
-    removed: [...state.removed], removedAt: [...state.removedAt], reviewed: [...state.reviewed] }));
+    removed: [...state.removed], removedAt: [...state.removedAt], reviewed: [...state.reviewed], seenInFile: [...state.seenInFile] }));
 
   draw.start();
   draw.setMode("select");
@@ -61,7 +69,7 @@ export function startReview({ map, damage, labelFeatures, imageryOf, ui }) {
     if (type === "delete") ui.changed();
   });
 
-  const indexOf = new Map(labelFeatures.map((feature, index) => [labelIdentity(feature.geometry), index]));
+  save();
   const markRemoved = (identity, removed) => {
     const index = indexOf.get(identity);
     map.setFeatureState({ source: "labels", id: index }, { removed });
@@ -134,6 +142,48 @@ export function startReview({ map, damage, labelFeatures, imageryOf, ui }) {
     deleteBox(id) { stopDrawing(); draw.removeFeatures([id]); },
     restoreLabel(identity) { steps.push(identity); toggleLabel(identity, state.removed.get(identity)); },
     reviewedCount: () => state.reviewed.size,
+    // Loads an exported review into this browser; changes already here or in the label file are skipped.
+    importCollection(collection) {
+      // The whole file is checked before anything changes, so a bad file leaves the review as it was.
+      if (collection?.type !== "FeatureCollection" || !Array.isArray(collection.features) || !Array.isArray(collection.reviewed_flights)
+        || !collection.reviewed_flights.every(Number.isInteger))
+        throw new Error("the file is not a review export");
+      const flightsWithLabels = new Set(labelFeatures.map(feature => feature.properties.flight));
+      for (const feature of collection.features) {
+        const { review: change, damage: kind, flight } = feature?.properties ?? {};
+        if (feature?.geometry?.type !== "Polygon") throw new Error("a change in the file has no outline");
+        if (change !== "added" && change !== "removed") throw new Error(`a change in the file is ${change}, expected added or removed`);
+        if (change === "added" && !isBox(feature.geometry)) throw new Error("a box in the file does not have four corners");
+        if (change === "added" && !Object.hasOwn(damage, kind)) throw new Error(`a box in the file has the unknown class ${kind}`);
+        if (change === "added" && !flightsWithLabels.has(flight)) throw new Error(`a box in the file is on flight ${flight}, which has no labels`);
+      }
+      stopDrawing();
+      const drawn = new Set(drawnBoxes().map(feature => labelIdentity(feature.geometry)));
+      const boxes = [], removals = [];
+      for (const feature of collection.features) {
+        const identity = labelIdentity(feature.geometry), { review: change, damage: kind, flight } = feature.properties;
+        if (change === "added" && !indexOf.has(identity) && !drawn.has(identity)) {
+          boxes.push({ type: "Feature", id: crypto.randomUUID(), geometry: feature.geometry, properties: { mode: "angled-rectangle" }, label: { flight, damage: kind } });
+          drawn.add(identity);
+        } else if (change === "removed" && indexOf.has(identity) && !state.removed.has(identity) && !removals.includes(identity)) removals.push(identity);
+      }
+      boxes.forEach(box => boxLabel.set(box.id, { ...box.label, at: Date.now() }));
+      const rejected = draw.addFeatures(boxes.map(({ label, ...box }) => box)).filter(result => !result.valid);
+      if (rejected.length) throw new Error(`Imported boxes failed to load: ${rejected.map(result => result.reason).join("; ")}`);
+      removals.forEach(identity => {
+        state.removed.set(identity, labelFeatures[indexOf.get(identity)]);
+        state.removedAt.set(identity, Date.now());
+        markRemoved(identity, true);
+      });
+      collection.reviewed_flights.forEach(number => state.reviewed.add(number));
+      // Undo starts again from the imported state, so it cannot take imported boxes away one by one.
+      draw.clearUndoRedoHistory();
+      steps.length = 0;
+      historySize = session.undoSize();
+      save();
+      ui.changed();
+      return { added: boxes.length, removed: removals.length, skipped: collection.features.length - boxes.length - removals.length };
+    },
     // One GeoJSON file: added and removed labels, and the reviewed flights as a foreign member (RFC 7946, section 6.1).
     exportCollection() {
       const added = drawnBoxes().map(feature => {

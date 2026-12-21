@@ -15,7 +15,7 @@ just publish ashmeera/roadsurfacenepal
 
 The sample chips in the class figure are named in `SAMPLES` in `src/damage_dataset/figures.py` and have to be chosen again when the chip grid changes. `uv run damage-dataset --output <folder> build` writes the dataset to another folder.
 
-To add labels, edit `../roadsurfacedamage_drone.geojson` and run again. Chips sit on a fixed grid in each orthophoto's UTM projection, so existing chips keep their names, and only new chips are downloaded; downloaded chips are kept in `cache/`.
+To add labels, edit `../roadsurfacedamage_drone.geojson` and run again. `uv run damage-dataset merge-review <export>...` adds the files exported from the website's review mode: drawn boxes become labels with `source` set to `drawn in review` and the `tile_id` of the zoom 21 tile under their centre, removed labels are deleted, and the reviewed flights are added to the file's `reviewed_flights` list. It stops when a box is already in the file or in more than one export, a removed label is missing from it, or a box lacks a known class, flight or orthophoto. Chips sit on a fixed grid in each orthophoto's UTM projection, so existing chips keep their names, and only new chips are downloaded; downloaded chips are kept in `cache/`.
 
 ## Steps
 
@@ -35,7 +35,7 @@ To add labels, edit `../roadsurfacedamage_drone.geojson` and run again. Chips si
 | `item_id`, `item_title`, `producer`, `licence` | the OpenAerialMap orthophoto |
 | `site`, `province`, `district`, `municipality`, `longitude`, `latitude` | location of the chip centre |
 | `metres_per_pixel`, `crs`, `bounds` | chip footprint in the UTM projection the orthophoto is gridded in |
-| `objects` | per object: `bbox` as `[x, y, width, height]` in pixels, `obb` as four corners `x1, y1, ..., x4, y4`, `polygon` as the labelled outline inside the chip (one list `x1, y1, x2, y2, ...` per part), `category`, and `sources` (drawn by hand or EdgeTAM) |
+| `objects` | per object: `bbox` as `[x, y, width, height]` in pixels, `obb` as four corners `x1, y1, ..., x4, y4`, `polygon` as the labelled outline inside the chip (one list `x1, y1, x2, y2, ...` per part), `category`, and `sources` (drawn by hand, drawn in the website's review mode, or EdgeTAM) |
 
 ## Checks
 
