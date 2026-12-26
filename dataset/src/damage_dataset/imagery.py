@@ -9,12 +9,14 @@ from rasterio.enums import Resampling
 from rasterio.io import DatasetReader
 from rasterio.transform import from_origin
 from rasterio.vrt import WarpedVRT
-from rasterio.warp import transform_geom
+from rasterio.warp import transform, transform_geom
 from rasterio.windows import Window
 from shapely.geometry import mapping, shape
 from shapely.geometry.base import BaseGeometry
 
 STAC_ITEMS = "https://api.imagery.hotosm.org/stac/collections/openaerialmap/items"
+# Opening a remote GeoTIFF otherwise lists its S3 folder first.
+GDAL_OPTIONS = {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR"}
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,7 @@ class Item:
     cog_url: str
     licence: str
     producer: str
+    uploader: str
     footprint: BaseGeometry
 
 
@@ -35,6 +38,7 @@ def item_from_stac(stac_item: dict) -> Item:
         cog_url=stac_item["assets"]["visual"]["href"],
         licence=properties["license"],
         producer=properties["oam:producer_name"],
+        uploader=properties["oam:uploader_name"],
         footprint=shape(stac_item["geometry"]),
     )
 
@@ -73,7 +77,22 @@ class Orthophoto:
         point = shape(
             transform_geom("EPSG:4326", self.raster.crs, mapping(geometry))
         ).representative_point()
-        row, column = self.raster.index(point.x, point.y)
+        return self.has_imagery_at(point.x, point.y)
+
+    def has_imagery_over(self, bounds: tuple[float, float, float, float]) -> bool:
+        """Imagery under the centre and near each corner of grid bounds."""
+        xmin, ymin, xmax, ymax = bounds
+        inset = (xmax - xmin) / 100
+        xs = [xmin + inset, xmin + inset, xmax - inset, xmax - inset, (xmin + xmax) / 2]
+        ys = [ymin + inset, ymax - inset, ymin + inset, ymax - inset, (ymin + ymax) / 2]
+        raster_xs, raster_ys = transform(self.grid_crs, self.raster.crs, xs, ys)
+        return all(
+            self.has_imagery_at(x, y) for x, y in zip(raster_xs, raster_ys, strict=True)
+        )
+
+    def has_imagery_at(self, x: float, y: float) -> bool:
+        """Whether the pixel at x, y in the raster's own projection holds data."""
+        row, column = self.raster.index(x, y)
         if not (0 <= row < self.raster.height and 0 <= column < self.raster.width):
             return False
         window = Window.from_slices((row, row + 1), (column, column + 1))
@@ -82,17 +101,23 @@ class Orthophoto:
     def read_chip(
         self, bounds: tuple[float, float, float, float], pixels: int
     ) -> numpy.ndarray:
-        """RGB pixels of grid bounds warped to pixels x pixels, black where the orthophoto has no data."""
+        """RGB pixels of grid bounds warped to pixels x pixels, black where the orthophoto has no data.
+
+        Opens its own handle on the GeoTIFF, so several threads can read chips at once.
+        """
         xmin, _, xmax, ymax = bounds
         size = (xmax - xmin) / pixels
-        with WarpedVRT(
-            self.raster,
-            crs=self.grid_crs,
-            transform=from_origin(xmin, ymax, size, size),
-            width=pixels,
-            height=pixels,
-            resampling=Resampling.cubic,
-        ) as warped:
+        with (
+            rasterio.open(self.item.cog_url) as raster,
+            WarpedVRT(
+                raster,
+                crs=self.grid_crs,
+                transform=from_origin(xmin, ymax, size, size),
+                width=pixels,
+                height=pixels,
+                resampling=Resampling.cubic,
+            ) as warped,
+        ):
             chip = warped.read([1, 2, 3], masked=True)
         return numpy.ma.filled(chip, 0).transpose(1, 2, 0)
 

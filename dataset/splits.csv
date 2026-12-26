@@ -1,16 +1,20 @@
-site,split
-Baglung (Baglung-4),test
-Beni (Beni-5),train
-Bhimpokhari (Kanthekhola-2),train
-NH03 Kanthekhola,train
-Pala/Sigana (Kanthekhola-1),train
-"Pala/Sigana (Kanthekhola-1), part 1",train
-"Dobilla, UAV, Orthophoto",train
-"Chauthe, Drone orthophoto",train
-"Pokhara Baglung Highway, Drone Orthophoto, October 2026",train
-Kirtipur Rooftop Tanks,train
-Suryabinayak ward 1 and 2,train
-Suryabinayak ward 10,train
-"Kudule (Baglung-4), part 1",validation
-"Kudule (Baglung-4), part 2",validation
-Bihukot (Kanthekhola-5),test
+item_id,title,split
+429d7d1d-c2b4-45d3-86fb-9d76eaa662b4,Pushpalal Highway,train
+b093ed95-537d-45c0-9534-931a4dc29e6f,Kanthekhola road part 5,train
+69ff1280-fe9e-4e58-a9cb-b623857220f9,Bihukot road part 1,train
+7966d53d-f299-4455-9374-640db4578ca3,Bihukot road part 3,train
+facc51c2-2073-42f0-ab4d-c08625bde426,Bihukot road part 2,train
+b04b52af-ba76-478e-a930-0e66d3f5fd0d,Baglung Bajar,train
+b86ff574-4142-4ebf-a310-e04710fe8dd6,Tatopani,train
+e4045a46-7921-4566-92b4-ce7e9aff3115,"Chauthe, Drone orthophoto",train
+9cc572af-94d0-43a1-b3e5-0d6af2ed726e,"Dobilla, UAV, Orthophoto",train
+b82d6b73-e961-44fd-80b3-1b5d0b05d259,"Pokhara Baglung Highway, Drone Orthophoto, October 2026",train
+c1ddc8e7-268f-4419-a4c9-f1aef058e085,Kanthekhola road part 2,validation
+3aaf7272-41ab-48f5-a2b2-ba63148ec641,Kanthekhola road part 3,validation
+585a65a4-a049-48d4-933b-d5e1d49cf0d2,Kanthekhola road part 4,validation
+2fb23be9-4232-416d-a504-bfedb3933fb6,NH03 Kanthekhola,validation
+4be8e3a4-d22d-4db6-87d7-1a6305fad9ae,Bhimpokhari road,validation
+0dedf897-31fb-4ecb-b307-b797ba9e4cd6,Bihukot road part 4,validation
+bbca8b0c-5aa3-41c4-9ed2-2c48bc269e01,Kudule road part 1,test
+100f5dd1-eb1e-4298-922f-b5117565b966,Kudule road part 2,test
+40e923b7-aedd-415b-a600-3e1437ae2cac,Kudule road part 3,test

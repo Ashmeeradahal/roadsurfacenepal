@@ -9,6 +9,7 @@ from datasets import DatasetDict, load_from_disk
 from damage_dataset.build import build
 from damage_dataset.card import CONFIG, COUNTS_FIGURE, SAMPLES_FIGURE, card_text
 from damage_dataset.figures import SAMPLES, draw_class_counts, draw_class_samples
+from damage_dataset.imagery import GDAL_OPTIONS
 from damage_dataset.review import merge_review_files
 
 METRES_PER_PIXEL = 0.01
@@ -69,7 +70,7 @@ def main() -> None:
     )
     merge_command = commands.add_parser(
         "merge-review",
-        help="add the boxes and removals of review exports to the label file",
+        help="add the boxes, removals and class changes of review exports to the label file",
     )
     merge_command.add_argument("exports", type=Path, nargs="+")
     merge_command.add_argument(
@@ -77,8 +78,7 @@ def main() -> None:
     )
     arguments = parser.parse_args()
     if arguments.command == "build":
-        # Opening a remote GeoTIFF otherwise lists its S3 folder first.
-        with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"):
+        with rasterio.Env(**GDAL_OPTIONS):
             build(
                 arguments.labels,
                 arguments.flights,

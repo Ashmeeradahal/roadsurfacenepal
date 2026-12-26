@@ -17,9 +17,9 @@ from damage_dataset.labels import CLASSES
 
 # Chip id and object index of the example shown for each class, picked for clarity.
 SAMPLES = {
-    "pothole": ("3aaf7272-41ab-48f5-a2b2-ba63148ec641_36601_152791", 2),
-    "edgebreak": ("bbca8b0c-5aa3-41c4-9ed2-2c48bc269e01_36823_152930", 2),
-    "other": ("40e923b7-aedd-415b-a600-3e1437ae2cac_36827_152887", 0),
+    "pothole": ("429d7d1d-c2b4-45d3-86fb-9d76eaa662b4_73337_305574", 0),
+    "edgebreak": ("69ff1280-fe9e-4e58-a9cb-b623857220f9_72592_305400", 14),
+    "other": ("40e923b7-aedd-415b-a600-3e1437ae2cac_73653_305774", 1),
 }
 
 plt.style.use(["science", "grayscale", "no-latex"])

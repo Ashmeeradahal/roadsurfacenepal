@@ -76,6 +76,7 @@ def test_uploaded_folder_loads_back_with_the_card_configs(tmp_path: Path) -> Non
         "| 0 | pothole | Hole or depression in the road surface | 1 | 0 | 1 | 2 |"
         in card.text
     )
+    assert "pothole 50/0/50 per cent; edgebreak 0/100/0 per cent" in card.text
 
 
 def test_mixed_resolutions_stop_the_card() -> None:

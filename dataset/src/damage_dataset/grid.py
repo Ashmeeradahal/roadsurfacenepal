@@ -46,6 +46,32 @@ def cells_touched(geometry: BaseGeometry, size: float) -> list[tuple[int, int]]:
     ]
 
 
+def cells_centred_on(line: BaseGeometry, size: float) -> list[tuple[int, int]]:
+    """Grid cells whose centre lies within half a grid step of the line, so the line crosses their middle."""
+    stride = size * STRIDE_SHARE
+    xmin, ymin, xmax, ymax = line.bounds
+    columns = numpy.arange(
+        math.floor((xmin - size / 2) / stride),
+        math.ceil((xmax - size / 2) / stride) + 1,
+    )
+    rows = numpy.arange(
+        math.floor((ymin - size / 2) / stride),
+        math.ceil((ymax - size / 2) / stride) + 1,
+    )
+    column_grid, row_grid = numpy.meshgrid(columns, rows)
+    centres = shapely.points(
+        column_grid.ravel() * stride + size / 2, row_grid.ravel() * stride + size / 2
+    )
+    near = shapely.dwithin(centres, line, stride / 2)
+    return list(
+        zip(
+            column_grid.ravel()[near].tolist(),
+            row_grid.ravel()[near].tolist(),
+            strict=True,
+        )
+    )
+
+
 def cell_bounds(cell: tuple[int, int], size: float) -> Bounds:
     xmin, ymin = (index * size * STRIDE_SHARE for index in cell)
     return (xmin, ymin, xmin + size, ymin + size)

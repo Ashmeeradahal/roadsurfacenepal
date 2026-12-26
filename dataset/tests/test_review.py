@@ -77,6 +77,49 @@ def test_merge_drops_a_removed_label_and_keeps_the_others() -> None:
     assert merged["features"] == [kept]
 
 
+def test_merge_relabels_a_label_and_keeps_its_other_properties() -> None:
+    edge, kept = label(83.1), label(83.2)
+    edge["properties"]["damage"] = "edge_break"
+    pothole = {**edge, "properties": {**edge["properties"], "damage": "potholes"}}
+    merged = merge_review(
+        label_file(edge, kept), [export(change(pothole, "relabelled"))]
+    )
+    assert merged["features"] == [pothole, kept]
+
+
+def test_merge_refuses_a_relabelled_label_missing_from_the_label_file() -> None:
+    with pytest.raises(ValueError, match="relabelled label is not in the label file"):
+        merge_review(label_file(), [export(change(label(83.1), "relabelled"))])
+
+
+def test_merge_refuses_a_relabel_to_an_unknown_damage_class() -> None:
+    box = label(83.1)
+    crack = {**box, "properties": {**box["properties"], "damage": "crack"}}
+    with pytest.raises(ValueError, match="unknown damage class"):
+        merge_review(label_file(box), [export(change(crack, "relabelled"))])
+
+
+def test_merge_refuses_a_label_relabelled_to_two_classes() -> None:
+    box = label(83.1)
+    edge = {**box, "properties": {**box["properties"], "damage": "edge_break"}}
+    other = {**box, "properties": {**box["properties"], "damage": "other"}}
+    with pytest.raises(ValueError, match="relabelled to two classes"):
+        merge_review(
+            label_file(box),
+            [export(change(edge, "relabelled")), export(change(other, "relabelled"))],
+        )
+
+
+def test_merge_refuses_a_label_both_removed_and_relabelled() -> None:
+    box = label(83.1)
+    edge = {**box, "properties": {**box["properties"], "damage": "edge_break"}}
+    with pytest.raises(ValueError, match="both removed and relabelled"):
+        merge_review(
+            label_file(box),
+            [export(change(box, "removed"), change(edge, "relabelled"))],
+        )
+
+
 def test_merge_joins_reviewed_flights_with_those_already_recorded() -> None:
     labels = {**label_file(), "reviewed_flights": [4]}
     merged = merge_review(

@@ -1,8 +1,9 @@
 import pytest
-from shapely.geometry import MultiPolygon, Polygon, box
+from shapely.geometry import LineString, MultiPolygon, Polygon, box
 
 from damage_dataset.grid import (
     cell_bounds,
+    cells_centred_on,
     cells_touched,
     chip_object,
     clip_to_chip,
@@ -19,6 +20,12 @@ def test_object_touches_every_overlapping_cell_around_it() -> None:
         (1, 0),
         (1, 1),
     ]
+
+
+def test_cells_centred_on_a_line_follow_it_and_no_further() -> None:
+    # Cell centres sit at multiples of 10.24 m plus 10.24 m; only row 0 lies within 5.12 m of y = 15.
+    line = LineString([(0.0, 15.0), (60.0, 15.0)])
+    assert cells_centred_on(line, SIZE) == [(column, 0) for column in range(-1, 6)]
 
 
 def test_object_up_to_half_a_chip_long_is_whole_in_one_cell() -> None:

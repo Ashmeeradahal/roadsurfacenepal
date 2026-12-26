@@ -7,14 +7,17 @@ from datasets import Dataset
 from PIL import Image
 from rasterio.transform import from_origin
 from rasterio.warp import transform_bounds, transform_geom
-from shapely.geometry import box, mapping, shape
+from shapely.geometry import LineString, box, mapping, shape
 from shapely.geometry.base import BaseGeometry
 
 from damage_dataset.build import (
     FEATURES,
     chip_record,
     chips_of_orthophoto,
+    keep_uploader,
     labelled_on_other_orthophotos,
+    labels_in_footprint,
+    negative_chips,
     records_of,
 )
 from damage_dataset.dissolve import DamageObject
@@ -27,7 +30,13 @@ UTM = "EPSG:32644"
 
 
 def write_raster(
-    path: Path, crs: str, west: float, north: float, resolution: float, has_data: bool
+    path: Path,
+    crs: str,
+    west: float,
+    north: float,
+    resolution: float,
+    has_data: bool,
+    nodata_columns: int = 0,
 ) -> None:
     with rasterio.open(
         path,
@@ -41,19 +50,25 @@ def write_raster(
         transform=from_origin(west, north, resolution, resolution),
     ) as raster:
         raster.write(numpy.full((3, 100, 100), 200, dtype="uint8"))
-        raster.write_mask(numpy.full((100, 100), 255 if has_data else 0, dtype="uint8"))
+        mask = numpy.full((100, 100), 255 if has_data else 0, dtype="uint8")
+        mask[:, :nodata_columns] = 0
+        raster.write_mask(mask)
 
 
-def orthophoto_from(path: Path, name: str) -> Orthophoto:
+def orthophoto_from(path: Path, name: str, uploader: str = "uploader") -> Orthophoto:
     with rasterio.open(path) as raster:
         footprint = box(*transform_bounds(raster.crs, "EPSG:4326", *raster.bounds))
-    return Orthophoto(Item(name, name, str(path), "CC-BY-4.0", "someone", footprint))
+    return Orthophoto(
+        Item(name, name, str(path), "CC-BY-4.0", "someone", uploader, footprint)
+    )
 
 
-def orthophoto(tmp_path: Path, name: str, has_data: bool = True) -> Orthophoto:
+def orthophoto(
+    tmp_path: Path, name: str, has_data: bool = True, uploader: str = "uploader"
+) -> Orthophoto:
     path = tmp_path / f"{name}.tif"
     write_raster(path, UTM, WEST, NORTH, RESOLUTION, has_data)
-    return orthophoto_from(path, name)
+    return orthophoto_from(path, name, uploader)
 
 
 def in_degrees(geometry: BaseGeometry) -> BaseGeometry:
@@ -183,3 +198,72 @@ def test_record_encodes_class_names_and_the_chip_image(tmp_path: Path) -> None:
     row = dataset[0]
     assert row["objects"][0]["category"] == 1
     assert row["image"].size == (1024, 1024)
+
+
+def test_objects_on_another_uploaders_orthophoto_are_left_out(tmp_path: Path) -> None:
+    own = orthophoto(tmp_path, "own", uploader="me")
+    other = orthophoto(tmp_path, "other", uploader="someone else")
+    placed = {
+        "own": [(damage_at(LABEL, "own"), LABEL)],
+        "other": [(damage_at(LABEL, "other"), LABEL)],
+    }
+    kept = keep_uploader(placed, {"own": own, "other": other}, "me")
+    assert list(kept) == ["own"]
+
+
+# Chips of about 0.2 m, so the 1 m test orthophoto holds several of them.
+SMALL = 0.0001
+STRIDE = 2048 * SMALL / 2
+# A road crossing the test orthophoto from west to east, through LABEL.
+ROAD = LineString([(WEST, NORTH - 0.5), (WEST + 1.0, NORTH - 0.5)])
+
+
+def test_negative_chips_are_centred_on_the_road_and_touch_no_label(
+    tmp_path: Path,
+) -> None:
+    full = orthophoto(tmp_path, "full")
+    negatives = negative_chips(full, [ROAD], [LABEL], SMALL, count=1000)
+    assert negatives
+    for chip in negatives:
+        assert chip.objects == []
+        assert not box(*chip.bounds).intersects(LABEL)
+        assert box(*chip.bounds).centroid.distance(ROAD) <= STRIDE / 2
+
+
+def test_negative_chip_needs_imagery_near_every_corner(tmp_path: Path) -> None:
+    # The west 30 cm of the orthophoto has no data, so cells reaching into it are left out.
+    path = tmp_path / "edge.tif"
+    write_raster(path, UTM, WEST, NORTH, RESOLUTION, True, nodata_columns=30)
+    edge = orthophoto_from(path, "edge")
+    negatives = negative_chips(edge, [ROAD], [LABEL], SMALL, count=1000)
+    assert negatives
+    inset = 2048 * SMALL / 100
+    assert all(chip.bounds[0] + inset >= WEST + 0.30 for chip in negatives)
+
+
+def test_negative_sample_is_capped_by_count_and_repeats_between_runs(
+    tmp_path: Path,
+) -> None:
+    full = orthophoto(tmp_path, "full")
+    first = negative_chips(full, [ROAD], [LABEL], SMALL, count=2)
+    second = negative_chips(full, [ROAD], [LABEL], SMALL, count=2)
+    assert len(first) == 2
+    assert [chip.id for chip in first] == [chip.id for chip in second]
+
+
+def test_labels_of_other_orthophotos_count_only_inside_this_footprint(
+    tmp_path: Path,
+) -> None:
+    first = orthophoto(tmp_path, "first")
+    inside = LABEL
+    outside = box(WEST + 50.0, NORTH - 50.5, WEST + 50.2, NORTH - 50.3)
+    placed = {
+        "first": [(damage_at(LABEL, "first"), LABEL)],
+        "second": [
+            (damage_at(inside, "second"), inside),
+            (damage_at(outside, "second"), outside),
+        ],
+    }
+    found = labels_in_footprint(first, placed)
+    assert len(found) == 1
+    assert found[0].equals_exact(inside, tolerance=1e-6)

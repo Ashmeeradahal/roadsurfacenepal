@@ -50,10 +50,16 @@ def label_from_review(feature: dict) -> dict:
     }
 
 
+def relabel(feature: dict, damage: str) -> dict:
+    return {**feature, "properties": {**feature["properties"], "damage": damage}}
+
+
 def merge_review(labels: dict, exports: list[dict]) -> dict:
-    """Adds the exports' drawn boxes, drops their removed labels and records their reviewed flights."""
+    """Adds the exports' drawn boxes, drops their removed labels, sets the class of relabelled ones
+    and records their reviewed flights."""
     by_identity = {identity(feature): feature for feature in labels["features"]}
     removed: set[str] = set()
+    relabelled: dict[str, str] = {}
     added: dict[str, dict] = {}
     for export in exports:
         for feature in export["features"]:
@@ -64,6 +70,19 @@ def merge_review(labels: dict, exports: list[dict]) -> dict:
                         f"removed label is not in the label file: {feature['properties']}"
                     )
                 removed.add(key)
+            elif feature["properties"]["review"] == "relabelled":
+                if key not in by_identity:
+                    raise ValueError(
+                        f"relabelled label is not in the label file: {feature['properties']}"
+                    )
+                damage = feature["properties"]["damage"]
+                if damage not in DAMAGE_TO_CLASS:
+                    raise ValueError(f"unknown damage class {damage!r} in review")
+                if relabelled.get(key, damage) != damage:
+                    raise ValueError(
+                        f"label relabelled to two classes: {feature['properties']}"
+                    )
+                relabelled[key] = damage
             elif feature["properties"]["review"] == "added":
                 if key in added:
                     raise ValueError(
@@ -78,11 +97,17 @@ def merge_review(labels: dict, exports: list[dict]) -> dict:
                 raise ValueError(
                     f"unknown review change {feature['properties']['review']!r}"
                 )
+    if conflicting := removed & relabelled.keys():
+        raise ValueError(f"{len(conflicting)} labels are both removed and relabelled")
     reviewed = set(labels.get("reviewed_flights", []))
     for export in exports:
         reviewed.update(export["reviewed_flights"])
     kept = [
-        feature for feature in labels["features"] if identity(feature) not in removed
+        relabel(feature, relabelled[key])
+        if (key := identity(feature)) in relabelled
+        else feature
+        for feature in labels["features"]
+        if identity(feature) not in removed
     ]
     merged = {key: value for key, value in labels.items() if key != "features"}
     # A foreign member (RFC 7946, section 6.1), read by the review page.

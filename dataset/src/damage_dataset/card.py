@@ -11,6 +11,7 @@ from damage_dataset.grid import (
     STRIDE_SHARE,
 )
 from damage_dataset.labels import CLASSES
+from damage_dataset.roads import NEGATIVE_SHARE, ROAD_DISTANCE_METRES
 
 LABELS_REPOSITORY = "https://github.com/Ashmeeradahal/roadsurfacenepal"
 CLASS_DESCRIPTIONS = {
@@ -64,6 +65,23 @@ def class_counts(dataset: DatasetDict) -> dict[str, Counter[str]]:
         )
         for split, data in dataset.items()
     }
+
+
+def class_shares(counts: dict[str, Counter[str]], totals: Counter[str]) -> str:
+    """Per class, its boxes in each split as whole per cent, for example 'pothole 70/15/15 per cent'."""
+    return (
+        "; ".join(
+            f"{name} "
+            + "/".join(
+                f"{100 * split_counts[name] / totals[name]:.0f}"
+                for split_counts in counts.values()
+            )
+            + " per cent"
+            for name in CLASSES
+            if totals[name]
+        )
+        + f" ({'/'.join(counts)})"
+    )
 
 
 def distance_km(
@@ -142,6 +160,9 @@ def card_text(dataset: DatasetDict, repo_id: str) -> str:
     images = sum(data.num_rows for data in dataset.values())
     chip_metres = CHIP_PIXELS * centimetres / 100
     split_images = ", ".join(f"{split} {dataset[split].num_rows:,}" for split in splits)
+    negatives = sum(
+        len(objects) == 0 for data in dataset.values() for objects in data["objects"]
+    )
     lines = [
         "---",
         metadata(dataset, images).to_yaml(),
@@ -168,7 +189,7 @@ def card_text(dataset: DatasetDict, repo_id: str) -> str:
             f"{chip_metres:g} m grid with half overlap in each orthophoto's UTM zone |"
         ),
         f"| Image size | {CHIP_PIXELS} x {CHIP_PIXELS} pixels |",
-        f"| Images | {images:,} ({split_images}) |",
+        f"| Images | {images:,} ({split_images}), {negatives:,} of them without damage |",
         f"| Boxes | {sum(totals.values()):,} |",
         "| Format | Parquet with Hugging Face `datasets` features |",
         "",
@@ -234,16 +255,24 @@ def card_text(dataset: DatasetDict, repo_id: str) -> str:
             "- A chip that would show damage labelled on another, overlapping orthophoto is "
             "left out, since that damage would be unlabelled in the chip."
         ),
+        (
+            "- Each orthophoto also gives chips without damage, with an empty `objects` list: a "
+            "random sample, seeded by the orthophoto id, of cells centred on the labelled roads "
+            "that touch no label on this orthophoto or inside its footprint, numbering "
+            f"{NEGATIVE_SHARE:.0%} of its chips with damage, rounded up. The labelled roads are "
+            f"the OpenStreetMap roads within {ROAD_DISTANCE_METRES:g} m of a label."
+        ),
         "",
         "## Split",
         "",
         (
-            "Chips are assigned to splits by site, and orthophotos whose footprints overlap "
-            "share a split. Sites per split:"
+            "Chips are assigned to splits by orthophoto, and orthophotos whose footprints overlap "
+            "share a split. The orthophotos are grouped so that each class is spread over the "
+            f"splits in similar shares: {class_shares(counts, totals)}. Orthophotos per split:"
         ),
         "",
         *[
-            f"- {split}: {'; '.join(sorted(set(data['site'])))}"
+            f"- {split}: {'; '.join(sorted(set(data['item_title'])))}"
             for split, data in dataset.items()
         ],
         "",
@@ -259,6 +288,16 @@ def card_text(dataset: DatasetDict, repo_id: str) -> str:
             "boxes are `other`."
         ),
         "- Damage is labelled on the orthophotos, so damage hidden by shadow or trees is missing.",
+        (
+            "- Chips without damage are placed on OpenStreetMap road lines, which can lie a few "
+            "metres off the road in the imagery or run under trees. In a check of 20 of these "
+            "chips, about 8 showed trees, roofs or fields beside the road."
+        ),
+        (
+            "- The nearest train and validation chips lie "
+            f"{nearest_chips_km(dataset, 'train', 'validation'):.1f} km apart, so validation "
+            "scores may be higher than on a new road."
+        ),
         (
             "- The nearest validation and test chips lie "
             f"{nearest_chips_km(dataset, 'validation', 'test'):.1f} km apart, so validation "
@@ -279,6 +318,12 @@ def card_text(dataset: DatasetDict, repo_id: str) -> str:
             "boundaries of the Survey Department of Nepal, published by OCHA on the "
             "Humanitarian Data Exchange (<https://data.humdata.org/dataset/cod-ab-npl>, "
             "CC BY-IGO)."
+        ),
+        "",
+        (
+            "Road lines used to place the chips without damage come from OpenStreetMap "
+            "(© OpenStreetMap contributors, ODbL, <https://www.openstreetmap.org/copyright>), "
+            "read through Geofabrik's Postpass service."
         ),
         "",
         "## Licence",
