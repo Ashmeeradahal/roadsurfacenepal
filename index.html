@@ -288,6 +288,7 @@ function notify(message, iconName = "check") {
 }
 const copyLink = (value, what) => navigator.clipboard.writeText(value).then(
   () => notify(`${what} copied`), () => notify(`Copying was blocked; the link is ${value}`, "info"));
+const fetchJSON = url => fetch(url).then(response => { if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`); return response.json(); });
 const download = (href, name) => Object.assign(el("a"), { href, download: name }).click();
 function downloadGeoJSON(collection, name) {
   const href = URL.createObjectURL(new Blob([JSON.stringify(collection)], { type: "application/geo+json" }));
@@ -648,6 +649,16 @@ function labelSection(counts) {
   return section("Labels", el("div", "total-line", plural(total(counts), "label")), classBar(counts), classes);
 }
 
+let aoiFile = null; // aois.geojson, fetched on the first AOI download
+function downloadAOI(id) {
+  aoiFile ??= fetchJSON("aois.geojson");
+  aoiFile.then(file => {
+    const area = file.features.filter(feature => feature.properties.oam_id === id);
+    if (area.length !== 1) throw new Error(`aois.geojson has ${area.length} areas for ${id}`);
+    downloadGeoJSON(featureCollection(area), `aoi_${id}.geojson`);
+  }).catch(error => { aoiFile = null; notify(`The AOI download failed: ${error.message}`, "triangle-alert"); throw error; });
+}
+
 // keys: the labelKey values of the labels drawn on this orthophoto, which can be several flights.
 function orthophotoSection(id, title, thumb, keys) {
   const box = el("div", "ortho"), info = el("div", "info"), actions = el("div", "actions");
@@ -658,10 +669,10 @@ function orthophotoSection(id, title, thumb, keys) {
   }
   const geotiff = button("GeoTIFF", "download", null, OAM_BROWSE(id));
   geotiff.hidden = true;
-  fetch(OAM_ITEM(id)).then(response => { if (!response.ok) throw new Error(`${OAM_ITEM(id)}: HTTP ${response.status}`); return response.json(); }).then(item => { geotiff.href = item.assets.visual.href; geotiff.hidden = false; });
+  fetchJSON(OAM_ITEM(id)).then(item => { geotiff.href = item.assets.visual.href; geotiff.hidden = false; });
   const labels = button("Labels", "download", () => downloadGeoJSON({ ...featureCollection(labelFile.features.filter(feature => keys.includes(labelKey(feature.properties)))),
     name: labelFile.name, crs: labelFile.crs }, `labels_${id}.geojson`));
-  actions.append(button("Copy TMS", "copy", () => copyLink(OAM_TILES(id), "TMS link")), geotiff, labels);
+  actions.append(button("Copy TMS", "copy", () => copyLink(OAM_TILES(id), "TMS link")), geotiff, labels, button("AOI", "download", () => downloadAOI(id)));
   info.append(Object.assign(el("a", "", `${title} on OpenAerialMap`), { href: OAM_BROWSE(id), target: "_blank", rel: "noopener" }), actions);
   box.append(info);
   return section("Orthophoto", box);
@@ -1039,8 +1050,7 @@ let labelFile = null; // roadsurfacedamage_drone.geojson once loaded
 // Shoelace controls answer to .checked and .value only once defined, so the start waits for them and for the map.
 try {
   const [data, footprintFile, damage, street] = await Promise.all([
-    ...["data.json", "data.geojson", "roadsurfacedamage_drone.geojson", "streetlevel.geojson"].map(url =>
-      fetch(url).then(response => { if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`); return response.json(); })),
+    ...["data.json", "data.geojson", "roadsurfacedamage_drone.geojson", "streetlevel.geojson"].map(fetchJSON),
     ...["sl-switch", "sl-input"].map(tag => customElements.whenDefined(tag)), mapLoaded]);
   labelFile = damage;
   drawDamage(damage);
