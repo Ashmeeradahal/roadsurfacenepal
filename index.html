@@ -289,6 +289,11 @@ function notify(message, iconName = "check") {
 const copyLink = (value, what) => navigator.clipboard.writeText(value).then(
   () => notify(`${what} copied`), () => notify(`Copying was blocked; the link is ${value}`, "info"));
 const download = (href, name) => Object.assign(el("a"), { href, download: name }).click();
+function downloadGeoJSON(collection, name) {
+  const href = URL.createObjectURL(new Blob([JSON.stringify(collection)], { type: "application/geo+json" }));
+  download(href, name);
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
 const featureCollection = features => ({ type: "FeatureCollection", features });
 const point = (lngLat, properties) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lngLat.lng, lngLat.lat] }, properties });
 // Bounds of any GeoJSON geometry: its coordinates flatten to alternating longitude and latitude.
@@ -643,7 +648,8 @@ function labelSection(counts) {
   return section("Labels", el("div", "total-line", plural(total(counts), "label")), classBar(counts), classes);
 }
 
-function orthophotoSection(id, title, thumb) {
+// keys: the labelKey values of the labels drawn on this orthophoto, which can be several flights.
+function orthophotoSection(id, title, thumb, keys) {
   const box = el("div", "ortho"), info = el("div", "info"), actions = el("div", "actions");
   if (thumb) {
     const link = Object.assign(el("a"), { href: OAM_BROWSE(id), target: "_blank", rel: "noopener" });
@@ -653,7 +659,9 @@ function orthophotoSection(id, title, thumb) {
   const geotiff = button("GeoTIFF", "download", null, OAM_BROWSE(id));
   geotiff.hidden = true;
   fetch(OAM_ITEM(id)).then(response => { if (!response.ok) throw new Error(`${OAM_ITEM(id)}: HTTP ${response.status}`); return response.json(); }).then(item => { geotiff.href = item.assets.visual.href; geotiff.hidden = false; });
-  actions.append(button("Copy TMS", "copy", () => copyLink(OAM_TILES(id), "TMS link")), geotiff);
+  const labels = button("Labels", "download", () => downloadGeoJSON({ ...featureCollection(labelFile.features.filter(feature => keys.includes(labelKey(feature.properties)))),
+    name: labelFile.name, crs: labelFile.crs }, `labels_${id}.geojson`));
+  actions.append(button("Copy TMS", "copy", () => copyLink(OAM_TILES(id), "TMS link")), geotiff, labels);
   info.append(Object.assign(el("a", "", `${title} on OpenAerialMap`), { href: OAM_BROWSE(id), target: "_blank", rel: "noopener" }), actions);
   box.append(info);
   return section("Orthophoto", box);
@@ -683,11 +691,8 @@ function renderFlight(flight) {
 
   const actions = el("div", "actions");
   if (flight.street) actions.append(button("Street view", "camera", () => openStreetView(bestStreetImage(flight).image_id)));
-  actions.append(button("Zoom to flight", "maximize-2", zoomToSelected), button("Footprint", "download", () => {
-    const href = URL.createObjectURL(new Blob([JSON.stringify({ type: "FeatureCollection", features: [flight.footprint] })], { type: "application/geo+json" }));
-    download(href, `flight_${String(flight.number).padStart(3, "0")}_footprint.geojson`);
-    setTimeout(() => URL.revokeObjectURL(href), 1000);
-  }));
+  actions.append(button("Zoom to flight", "maximize-2", zoomToSelected), button("Footprint", "download", () =>
+    downloadGeoJSON(featureCollection([flight.footprint]), `flight_${String(flight.number).padStart(3, "0")}_footprint.geojson`)));
 
   const labels = labelSection(flight.counts);
   const sharing = flights.filter(other => other !== flight && orthophotoOf(other) === orthophotoOf(flight)).sort((a, b) => a.number - b.number);
@@ -731,7 +736,7 @@ function renderFlight(flight) {
     ["Local folder", el("code", "chip", `flights/flight_${String(flight.number).padStart(3, "0")}`), true],
   ]);
 
-  $("detail").replaceChildren(backButton(), head, actions, labels, orthophotoSection(flight.oam[0].id, flight.title, flight.oam[0].thumb),
+  $("detail").replaceChildren(backButton(), head, actions, labels, orthophotoSection(flight.oam[0].id, flight.title, flight.oam[0].thumb, [flight, ...sharing].map(keyOf)),
     section("Flight", facts), section("Street level", street), section("Files", files));
 }
 
@@ -741,7 +746,7 @@ function renderOther(other) {
   head.append(el("h2", "", other.title), subtitle);
   const actions = el("div", "actions");
   actions.append(button("Zoom to orthophoto", "maximize-2", zoomToSelected));
-  $("detail").replaceChildren(backButton(), head, actions, labelSection(other.counts), orthophotoSection(other.id, other.title, null),
+  $("detail").replaceChildren(backButton(), head, actions, labelSection(other.counts), orthophotoSection(other.id, other.title, null, [keyOf(other)]),
     section("Street level", el("div", "note", "Street-level photos cover the flights' roads only, so this orthophoto has none.")));
 }
 
@@ -1037,6 +1042,7 @@ try {
     ...["data.json", "data.geojson", "roadsurfacedamage_drone.geojson", "streetlevel.geojson"].map(url =>
       fetch(url).then(response => { if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`); return response.json(); })),
     ...["sl-switch", "sl-input"].map(tag => customElements.whenDefined(tag)), mapLoaded]);
+  labelFile = damage;
   drawDamage(damage);
   drawStreet(street);
   watchStreetPointer();
@@ -1057,11 +1063,7 @@ try {
     if (choice === "tms") copyLink(mergedTiles, "Merged TMS link");
     if (choice === "open-review") window.open(`${location.pathname}#review`, "_blank", "noopener");
     if (choice === "import-review") $("review-file").click();
-    if (choice === "review") {
-      const href = URL.createObjectURL(new Blob([JSON.stringify(review.exportCollection())], { type: "application/geo+json" }));
-      download(href, `review_${new Date().toLocaleDateString("en-CA")}.geojson`); // en-CA gives the local date as YYYY-MM-DD
-      setTimeout(() => URL.revokeObjectURL(href), 1000);
-    }
+    if (choice === "review") downloadGeoJSON(review.exportCollection(), `review_${new Date().toLocaleDateString("en-CA")}.geojson`); // en-CA gives the local date as YYYY-MM-DD
   });
   renderList();
   $("search").addEventListener("sl-input", () => { renderList(); fitShown(); });
@@ -1070,7 +1072,6 @@ try {
   styleFootprints();
   showDamage();
   if (!sharedView) fitShown();
-  labelFile = damage;
 } catch (error) {
   $("list").replaceChildren(el("div", "empty", `The map data failed to load: ${error.message}`));
   throw error;
